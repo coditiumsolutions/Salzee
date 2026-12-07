@@ -79,12 +79,6 @@
                 <div class="col-12 col-md-4 col-lg-5">
                     <div class="d-flex flex-wrap gap-2 pms-listing-search-actions align-items-end pb-1 justify-content-md-end">
                         <partial name="_OperationsDropdown" />
-                        @if (ViewBag.CanEdit == true)
-                        {
-                            <button type="button" id="btnEditSelectedPayment" class="btn btn-sm btn-primary pms-cp-action-btn" disabled>
-                                <i class="fas fa-edit me-1"></i>Edit
-                            </button>
-                        }
                     </div>
                 </div>
             </div>
@@ -99,7 +93,6 @@
                     <table id="paymentsTable" class="table pms-saas-table pms-payment-grid-table">
                         <thead>
                             <tr>
-                                <th class="text-center">Sel</th>
                                 <th>Cust ID</th>
                                 <th>Cust name</th>
                                 <th>Account Head</th>
@@ -120,15 +113,10 @@
                                     : accountHead;
                                 var auditStatus = payment.AuditStatus ?? "Pending";
                                 var isApproved = string.Equals(auditStatus, "Approved", StringComparison.OrdinalIgnoreCase);
-                                <tr data-payment-id="@payment.PaymentID" data-audit-approved="@(isApproved ? "1" : "0")">
-                                    <td class="text-center" data-label="Sel">
-                                        <input type="radio"
-                                               class="form-check-input m-0 pms-cp-select-radio"
-                                               name="selectedPaymentId"
-                                               value="@payment.PaymentID"
-                                               data-audit-approved="@(isApproved ? "true" : "false")"
-                                               aria-label="Select payment @payment.PaymentID" />
-                                    </td>
+                                <tr class="pms-cp-payment-row"
+                                    data-payment-id="@payment.PaymentID"
+                                    data-audit-approved="@(isApproved ? "1" : "0")"
+                                    title="Double-click to open payment details">
                                     <td data-label="Cust ID"><code>@payment.CustomerID</code></td>
                                     <td data-label="Cust name">@(payment.Customer?.FullName ?? "—")</td>
                                     <td data-label="Account Head">@accountHeadDisplay</td>
@@ -162,96 +150,6 @@
         </div>
     </div>
 </div>
-
-@foreach (var payment in paymentList)
-{
-    <div class="modal fade" id="paymentModal@(payment.PaymentID)" tabindex="-1" aria-labelledby="paymentModalLabel@(payment.PaymentID)" aria-hidden="true">
-        <div class="modal-dialog modal-lg modal-dialog-centered">
-            <div class="modal-content">
-                <div class="modal-header py-2" style="background: var(--primary);">
-                    <h6 class="modal-title text-white mb-0" id="paymentModalLabel@(payment.PaymentID)">
-                        <i class="fas fa-receipt me-1"></i>Payment — @payment.PaymentID
-                    </h6>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-                <div class="modal-body py-2">
-                    <div class="row g-2 small">
-                        <div class="col-md-6">
-                            <label class="text-muted">Payment ID</label>
-                            <p class="mb-1"><code>@payment.PaymentID</code></p>
-                        </div>
-                        <div class="col-md-6">
-                            <label class="text-muted">Payment Date</label>
-                            <p class="mb-1">@payment.PaymentDate.ToString("dd-MM-yyyy hh:mm tt")</p>
-                        </div>
-                        <div class="col-md-6">
-                            <label class="text-muted">Deposit Date</label>
-                            <p class="mb-1">@(payment.DepositDate?.ToString("dd-MM-yyyy") ?? "—")</p>
-                        </div>
-                        <div class="col-md-6">
-                            <label class="text-muted">Customer</label>
-                            <p class="mb-1"><strong>@payment.Customer?.FullName</strong> <code>@payment.CustomerID</code></p>
-                        </div>
-                        <div class="col-md-6">
-                            <label class="text-muted">Payment Plan</label>
-                            <p class="mb-1">@(payment.PaymentSchedule?.PaymentPlan?.PlanName ?? "—")</p>
-                        </div>
-                        <div class="col-md-6">
-                            <label class="text-muted">Installment</label>
-                            <p class="mb-1">
-                                @if (payment.PaymentSchedule != null)
-                                {
-                                    <span>#@(payment.PaymentSchedule.InstallmentNo?.ToString() ?? "—")</span>
-                                }
-                                else
-                                {
-                                    <span>—</span>
-                                }
-                            </p>
-                        </div>
-                        <div class="col-md-6">
-                            <label class="text-muted">Amount (PKR)</label>
-                            <p class="mb-1"><strong class="text-success">@payment.Amount.ToString("N0")</strong></p>
-                        </div>
-                        <div class="col-md-6">
-                            <label class="text-muted">Method</label>
-                            <p class="mb-1">@payment.Method</p>
-                        </div>
-                        <div class="col-md-6">
-                            <label class="text-muted">Reference</label>
-                            <p class="mb-1"><code>@(payment.ReferenceNo ?? "—")</code></p>
-                        </div>
-                        <div class="col-md-6">
-                            <label class="text-muted">Bank</label>
-                            <p class="mb-1">@(!string.IsNullOrWhiteSpace(payment.BankName) ? payment.BankName : "—")</p>
-                        </div>
-                        <div class="col-md-6">
-                            <label class="text-muted">Status</label>
-                            <p class="mb-1">@payment.Status</p>
-                        </div>
-                        <div class="col-md-6">
-                            <label class="text-muted">Audit Status</label>
-                            <p class="mb-1">@(payment.AuditStatus ?? "Pending")</p>
-                        </div>
-                        @if (!string.IsNullOrEmpty(payment.Remarks))
-                        {
-                            <div class="col-12">
-                                <label class="text-muted">Remarks</label>
-                                <p class="mb-0">@payment.Remarks</p>
-                            </div>
-                        }
-                    </div>
-                </div>
-                <div class="modal-footer py-2">
-                    <a asp-action="Receipt" asp-route-id="@payment.PaymentID" class="btn btn-primary btn-sm" target="_blank">
-                        <i class="fas fa-print me-1"></i>Print Receipt
-                    </a>
-                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
-                </div>
-            </div>
-        </div>
-    </div>
-}
 
 <style>
     .pms-payment-listing.pms-listing-page,
@@ -330,12 +228,13 @@
         height: auto !important;
     }
 
-    .pms-payment-listing .pms-cp-select-radio {
-        width: 0.85rem;
-        height: 0.85rem;
-        margin: 0 !important;
-        vertical-align: middle;
+    .pms-payment-listing .pms-cp-payment-row {
         cursor: pointer;
+    }
+
+    .pms-payment-listing .pms-cp-payment-row.pms-row-selected,
+    .pms-payment-listing .pms-cp-payment-row.pms-row-selected > td {
+        background-color: #eff6ff !important;
     }
 
     .pms-payment-listing .pms-payment-grid-table tbody td code {
@@ -443,20 +342,6 @@
         color: #000 !important;
     }
 
-    .modal-backdrop {
-        display: none !important;
-    }
-
-    body.modal-open .modal-backdrop,
-    body.modal-open::before {
-        display: none !important;
-        background: transparent !important;
-    }
-
-    .modal,
-    .modal.show {
-        background: transparent !important;
-    }
 </style>
 
 @section Scripts {
@@ -480,13 +365,12 @@
                     autoWidth: false,
                     dom: 'rt<"pms-payments-dt-footer d-flex flex-wrap align-items-center justify-content-between gap-2"ip>',
                     columnDefs: [
-                        { width: '5%',  targets: 0, className: 'text-center' }, // Sel
-                        { width: '12%', targets: 1 }, // Cust ID
-                        { width: '20%', targets: 2 }, // Cust name
-                        { width: '22%', targets: 3 }, // Account Head
-                        { width: '14%', targets: 4 }, // Ref No
-                        { width: '14%', targets: 5 }, // Amount
-                        { width: '13%', targets: 6 }  // Audit
+                        { width: '14%', targets: 0 }, // Cust ID
+                        { width: '22%', targets: 1 }, // Cust name
+                        { width: '24%', targets: 2 }, // Account Head
+                        { width: '14%', targets: 3 }, // Ref No
+                        { width: '14%', targets: 4 }, // Amount
+                        { width: '12%', targets: 5 }  // Audit
                     ],
                     language: {
                         info: "Showing _START_ to _END_ of _TOTAL_ payments",
@@ -501,38 +385,44 @@
                     }
                 });
 
-                var editUrlTemplate = '@Url.Action("EditPayment", "Payment", new { paymentId = "__ID__" })';
+                var detailsUrlTemplate = '@Url.Action("PaymentDetails", "Payment", new { paymentId = "__ID__" })';
                 var receiptUrlTemplate = '@Url.Action("Receipt", "Payment", new { id = "__ID__" })';
-                var $editBtn = $('#btnEditSelectedPayment');
+                var selectedPaymentId = null;
 
-                function syncPaymentActionButtons() {
-                    var hasSelection = $('input[name="selectedPaymentId"]:checked').length > 0;
-                    if ($editBtn.length) {
-                        $editBtn.prop('disabled', !hasSelection);
+                function setSelectedPaymentRow($row) {
+                    $('#paymentsTable tbody tr.pms-cp-payment-row').removeClass('pms-row-selected');
+                    if (!$row || !$row.length) {
+                        selectedPaymentId = null;
+                        return;
                     }
+                    selectedPaymentId = String($row.data('payment-id') || '');
+                    $row.addClass('pms-row-selected');
                 }
 
-                $('#paymentsTable').on('change', 'input[name="selectedPaymentId"]', syncPaymentActionButtons);
+                $('#paymentsTable tbody').on('click', 'tr.pms-cp-payment-row', function (e) {
+                    if ($(e.target).closest('a, button, form, input, select, textarea').length) return;
+                    setSelectedPaymentRow($(this));
+                });
 
-                $editBtn.on('click', function () {
-                    var id = $('input[name="selectedPaymentId"]:checked').val();
+                $('#paymentsTable tbody').on('dblclick', 'tr.pms-cp-payment-row', function (e) {
+                    e.preventDefault();
+                    var $row = $(this);
+                    setSelectedPaymentRow($row);
+                    var id = String($row.data('payment-id') || '');
                     if (!id) return;
-                    window.location.href = editUrlTemplate.replace('__ID__', encodeURIComponent(id));
+                    window.location.href = detailsUrlTemplate.replace('__ID__', encodeURIComponent(id));
                 });
 
                 $('#btnPaymentReceiptOps').on('click', function (e) {
                     e.preventDefault();
                     e.stopPropagation();
-                    var id = $('input[name="selectedPaymentId"]:checked').val();
-                    if (!id) {
-                        alert('Select a payment row first, then choose Payment Receipt.');
+                    if (!selectedPaymentId) {
+                        alert('Select a payment row first (click once), then choose Payment Receipt. Or double-click a row to open details.');
                         return;
                     }
-                    var url = receiptUrlTemplate.replace('__ID__', encodeURIComponent(id));
+                    var url = receiptUrlTemplate.replace('__ID__', encodeURIComponent(selectedPaymentId));
                     window.open(url, '_blank', 'noopener');
                 });
-
-                syncPaymentActionButtons();
 
                 $('#paymentsSearch').on('keyup input', function () {
                     paymentsTable.search(this.value || '').draw();
@@ -546,20 +436,6 @@
                 });
                 </text>
             }
-
-            $('.modal-backdrop').remove();
-
-            $('.modal').on('show.bs.modal', function () {
-                $('.modal-backdrop').remove();
-                var modalInstance = bootstrap.Modal.getOrCreateInstance(this, { backdrop: false });
-                if (modalInstance && modalInstance._config) {
-                    modalInstance._config.backdrop = false;
-                }
-            });
-
-            $('.modal').on('shown.bs.modal hidden.bs.modal', function () {
-                $('.modal-backdrop').remove();
-            });
         });
     </script>
 }

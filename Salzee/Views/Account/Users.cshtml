@@ -1,23 +1,9 @@
 @model IEnumerable<Salzee.Models.User>
 
 @{
-    ViewData["Title"] = "User Management";
+    ViewData["Title"] = "Users";
     ViewData["HidePageBanner"] = true;
-    ViewData["ListingHideTitle"] = false;
-    ViewData["ListingRecordCount"] = Model?.Count() ?? 0;
-    ViewData["ListingAddUrl"] = Url.Action("CreateUser");
-    ViewData["ListingAddText"] = "Add New User";
-    ViewData["ListingExtraActions"] =
-        "<button type=\"button\" id=\"btnEditUser\" class=\"btn btn-outline-primary btn-sm\" disabled title=\"Select a user first\">" +
-        "<i class=\"bi bi-pencil-square me-1\" aria-hidden=\"true\"></i>Edit User</button>" +
-        "<button type=\"button\" id=\"btnDeleteUser\" class=\"btn btn-outline-danger btn-sm\" disabled title=\"Select a user first\">" +
-        "<i class=\"bi bi-trash me-1\" aria-hidden=\"true\"></i>Delete User</button>" +
-        "<button type=\"button\" id=\"btnToggleUserStatus\" class=\"btn btn-outline-warning btn-sm\" disabled title=\"Select a user first\">" +
-        "<i class=\"bi bi-slash-circle me-1\" aria-hidden=\"true\"></i>Toggle Status</button>" +
-        "<button type=\"button\" id=\"btnUserMtls\" class=\"btn btn-outline-secondary btn-sm\" disabled title=\"Select a user first\">" +
-        "<i class=\"bi bi-shield-check me-1\" aria-hidden=\"true\"></i>Manage mTLS</button>" +
-        "<a href=\"" + Url.Action("Index", "UserMac") + "\" class=\"btn btn-outline-primary btn-sm\">" +
-        "<i class=\"bi bi-shield-check me-1\" aria-hidden=\"true\"></i>All mTLS Certificates</a>";
+    ViewData["ListingHideTitle"] = true;
 }
 
 <div class="row g-2 mb-3 users-stats-compact">
@@ -49,13 +35,27 @@
 
 <div class="card pms-grid-card pms-listing-flat pms-saas-grid pms-listing-page pms-users-listing">
     <div class="card-body">
-        <partial name="Listing/_GridToolbar" />
+        <div class="pms-users-toolbar d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+            <span class="badge rounded-pill pms-record-badge">@((Model?.Count() ?? 0)) record@((Model?.Count() ?? 0) == 1 ? "" : "s")</span>
+            <div class="d-flex flex-wrap align-items-center gap-2 ms-auto">
+                <input type="search"
+                       id="usersSearch"
+                       class="form-control form-control-sm pms-users-search"
+                       placeholder="Search users…"
+                       autocomplete="off" />
+                <a asp-action="CreateUser" class="btn btn-primary btn-sm py-0 px-2">
+                    <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add New User
+                </a>
+                <button type="button" id="btnToggleUserStatus" class="btn btn-outline-warning btn-sm py-0 px-2 pms-users-toggle-btn" disabled title="Select a user first">
+                    <i class="bi bi-slash-circle me-1" aria-hidden="true"></i>Toggle Status
+                </button>
+            </div>
+        </div>
 
         <div class="table-responsive pms-saas-table-wrap">
             <table class="table pms-saas-table" id="usersTable">
                 <thead>
                     <tr>
-                        <th class="pms-users-select-col text-center" aria-label="Select"></th>
                         <th>Name</th>
                         <th>Desig</th>
                         <th>Dept</th>
@@ -69,13 +69,6 @@
                         <tr class="pms-user-selectable-row"
                             data-user-id="@user.UserID"
                             data-user-active="@user.IsActive.ToString().ToLower()">
-                            <td data-label="Select" class="text-center pms-users-select-col">
-                                <input type="radio"
-                                       name="selectedUser"
-                                       class="form-check-input user-select-radio m-0"
-                                       value="@user.UserID"
-                                       aria-label="Select @user.FullName" />
-                            </td>
                             <td data-label="Name">
                                 <a asp-action="EditUser"
                                    asp-route-id="@user.UserID"
@@ -113,23 +106,61 @@
 </div>
 
 <style>
-    .pms-users-listing .pms-grid-title {
-        font-size: 0.8rem !important;
-        font-weight: 600 !important;
-        color: #334155 !important;
-        letter-spacing: 0.01em;
-        line-height: 1.25;
+    .pms-users-listing.card,
+    .pms-users-listing .card-body,
+    .pms-users-listing .pms-saas-table-wrap,
+    .pms-users-listing #usersTable,
+    .pms-users-listing #usersTable tbody,
+    .pms-users-listing #usersTable tbody tr,
+    .pms-users-listing #usersTable tbody td {
+        background: #ffffff !important;
+    }
+
+    .pms-users-listing .pms-users-search {
+        width: 14rem;
+        max-width: 100%;
+        border-radius: 0;
+        min-height: 1.7rem;
+        font-size: 0.8rem;
+    }
+
+    .pms-users-listing .pms-users-toggle-btn {
+        font-size: 0.72rem !important;
+        line-height: 1.2 !important;
+        min-height: 1.7rem;
+        white-space: nowrap;
     }
 
     .pms-users-listing #usersTable thead th {
-        background: #E8EAE4 !important;
+        background: #ffffff !important;
         color: #334155 !important;
         font-size: 0.75rem !important;
         font-weight: 600 !important;
-        padding-top: 0.35rem !important;
-        padding-bottom: 0.35rem !important;
-        border-bottom: 1px solid #d1d5db !important;
+        padding-top: 0.28rem !important;
+        padding-bottom: 0.28rem !important;
+        border-bottom: 1px solid #2563eb !important;
         white-space: nowrap;
+        cursor: default !important;
+        background-image: none !important;
+        pointer-events: none;
+    }
+
+    .pms-users-listing #usersTable thead th.sorting,
+    .pms-users-listing #usersTable thead th.sorting_asc,
+    .pms-users-listing #usersTable thead th.sorting_desc,
+    .pms-users-listing #usersTable thead th.sorting_disabled {
+        background-image: none !important;
+        padding-right: 0.35rem !important;
+    }
+
+    .pms-users-listing #usersTable tbody td {
+        border-bottom: 1px solid #2563eb !important;
+        border-top: none !important;
+        padding-top: 0.22rem !important;
+        padding-bottom: 0.22rem !important;
+        line-height: 1.2 !important;
+        font-size: 0.8rem !important;
+        vertical-align: middle !important;
     }
 
     .pms-users-listing #usersTable,
@@ -143,15 +174,11 @@
         color: #1e3a8a !important;
         font-weight: 600;
         text-decoration: none;
+        font-size: 0.8rem;
     }
 
     .pms-users-listing .pms-user-name-link:hover {
         text-decoration: underline;
-    }
-
-    .pms-users-listing .pms-users-select-col {
-        width: 2.75rem;
-        min-width: 2.75rem;
     }
 
     .pms-users-listing .pms-user-selectable-row {
@@ -160,7 +187,17 @@
 
     .pms-users-listing .pms-user-selectable-row.pms-row-selected,
     .pms-users-listing .pms-user-selectable-row.pms-row-selected > td {
-        background-color: #e7f1ff !important;
+        background-color: #eff6ff !important;
+    }
+
+    .pms-users-listing .pms-pill {
+        font-size: 0.68rem;
+        padding: 0.1rem 0.4rem;
+        line-height: 1.2;
+    }
+
+    .pms-users-listing .dataTables_wrapper .dataTables_filter {
+        display: none !important;
     }
 
     .users-stats-compact .stats-card {
@@ -195,29 +232,19 @@
 @section Scripts {
     <script>
         $(document).ready(function() {
-            var editUserBaseUrl = '@Url.Action("EditUser", "Account")';
-            var userMacBaseUrl = '@Url.Action("Index", "UserMac")';
             var selectedUserId = null;
             var selectedUserActive = null;
-
-            var $editBtn = $('#btnEditUser');
-            var $deleteBtn = $('#btnDeleteUser');
             var $toggleBtn = $('#btnToggleUserStatus');
-            var $mtlsBtn = $('#btnUserMtls');
 
             function clearSelection() {
                 selectedUserId = null;
                 selectedUserActive = null;
                 $('#usersTable tbody tr.pms-user-selectable-row').removeClass('pms-row-selected');
-                $('.user-select-radio').prop('checked', false);
-                $editBtn.prop('disabled', true).attr('title', 'Select a user first');
-                $deleteBtn.prop('disabled', true).attr('title', 'Select a user first');
                 $toggleBtn.prop('disabled', true)
                     .attr('title', 'Select a user first')
                     .removeClass('btn-outline-success btn-outline-warning')
                     .addClass('btn-outline-warning')
                     .html('<i class="bi bi-slash-circle me-1" aria-hidden="true"></i>Toggle Status');
-                $mtlsBtn.prop('disabled', true).attr('title', 'Select a user first');
             }
 
             function setSelectedUser($row) {
@@ -231,13 +258,8 @@
 
                 $('#usersTable tbody tr.pms-user-selectable-row').removeClass('pms-row-selected');
                 $row.addClass('pms-row-selected');
-                $row.find('.user-select-radio').prop('checked', true);
 
-                $editBtn.prop('disabled', false).attr('title', 'Edit selected user');
-                $deleteBtn.prop('disabled', false).attr('title', 'Delete selected user');
-                $mtlsBtn.prop('disabled', false).attr('title', 'Manage mTLS for selected user');
-
-                var toggleLabel = selectedUserActive ? 'Deactivate User' : 'Activate User';
+                var toggleLabel = selectedUserActive ? 'Deactivate' : 'Activate';
                 var toggleIcon = selectedUserActive ? 'slash-circle' : 'check-circle';
                 $toggleBtn.prop('disabled', false)
                     .attr('title', toggleLabel)
@@ -246,15 +268,20 @@
                     .html('<i class="bi bi-' + toggleIcon + ' me-1" aria-hidden="true"></i>' + toggleLabel);
             }
 
-            $('#usersTable').DataTable({
+            var usersTable = $('#usersTable').DataTable({
                 pageLength: 25,
-                order: [[1, 'asc']],
-                columnDefs: [{ orderable: false, targets: 0 }],
-                dom: '<"d-flex justify-content-end mb-2"f>rt<"d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2"lip>'
+                ordering: false,
+                order: [],
+                searching: true,
+                dom: 'rt<"d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2"lip>',
+                language: {
+                    search: "",
+                    searchPlaceholder: "Search users…"
+                }
             });
 
-            $('#usersTable tbody').on('change', '.user-select-radio', function() {
-                setSelectedUser($(this).closest('tr'));
+            $('#usersSearch').on('keyup input', function () {
+                usersTable.search(this.value || '').draw();
             });
 
             $('#usersTable tbody').on('click', 'tr.pms-user-selectable-row', function(e) {
@@ -269,42 +296,9 @@
                 }
             });
 
-            $editBtn.on('click', function() {
-                if (!selectedUserId) return;
-                window.location.href = editUserBaseUrl + '/' + encodeURIComponent(selectedUserId);
-            });
-
-            $mtlsBtn.on('click', function() {
-                if (!selectedUserId) return;
-                window.location.href = userMacBaseUrl + '?userId=' + encodeURIComponent(selectedUserId);
-            });
-
             $toggleBtn.on('click', function() {
                 if (!selectedUserId) return;
                 toggleUserStatus(selectedUserId, selectedUserActive);
-            });
-
-            $deleteBtn.on('click', function() {
-                if (!selectedUserId) return;
-                if (!confirm('Are you sure you want to permanently delete this user? This cannot be undone.')) {
-                    return;
-                }
-                $.ajax({
-                    url: '@Url.Action("DeleteUser", "Account")',
-                    type: 'POST',
-                    data: { userId: selectedUserId },
-                    success: function(response) {
-                        if (response.success) {
-                            alert(response.message);
-                            location.reload();
-                        } else {
-                            alert('Error: ' + response.message);
-                        }
-                    },
-                    error: function() {
-                        alert('An error occurred while deleting the user.');
-                    }
-                });
             });
         });
 

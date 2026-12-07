@@ -13,6 +13,7 @@ namespace Salzee.Data
         // Users & Access Control
         public DbSet<ACL> ACLs { get; set; }
         public DbSet<User> Users { get; set; }
+        public DbSet<UserRole> UserRoles { get; set; }
         public DbSet<UserModulePermission> UserModulePermissions { get; set; }
         public DbSet<UserSession> UserSessions { get; set; }
         public DbSet<ActivityLog> ActivityLogs { get; set; }
@@ -144,6 +145,22 @@ namespace Salzee.Data
                       .WithOne(e => e.User)
                       .HasForeignKey(e => e.UserID)
                       .OnDelete(DeleteBehavior.Cascade);
+                entity.HasMany(e => e.UserRoles)
+                      .WithOne(e => e.User)
+                      .HasForeignKey(e => e.UserID)
+                      .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            // Configure UserRole (multi-role assignments; RoleID matches ACL.RoleID char(10))
+            modelBuilder.Entity<UserRole>(entity =>
+            {
+                entity.HasKey(e => new { e.UserID, e.RoleID });
+                entity.Property(e => e.UserID).HasMaxLength(10).HasColumnType("char(10)");
+                entity.Property(e => e.RoleID).HasMaxLength(10).HasColumnType("char(10)");
+                entity.HasOne(e => e.Role)
+                      .WithMany()
+                      .HasForeignKey(e => e.RoleID)
+                      .OnDelete(DeleteBehavior.Restrict);
             });
 
             // Configure UserModulePermission (UserID must match Users.UserID type: char(10))

@@ -113,13 +113,8 @@
                         </button>
                     </li>
                     <li class="nav-item" role="presentation">
-                        <button class="nav-link" id="nominee-tab" data-bs-toggle="tab" data-bs-target="#nominee" type="button" role="tab" aria-controls="nominee" aria-selected="false">
-                            <i class="fas fa-user-shield me-2"></i>Next of Kin
-                        </button>
-                    </li>
-                    <li class="nav-item" role="presentation">
                         <button class="nav-link" id="registration-tab" data-bs-toggle="tab" data-bs-target="#registration" type="button" role="tab" aria-controls="registration" aria-selected="false">
-                            <i class="fas fa-file-contract me-2"></i>Registration & Plan
+                            <i class="fas fa-file-contract me-2"></i>Payment Plan
                         </button>
                     </li>
                     <li class="nav-item" role="presentation">
@@ -254,12 +249,6 @@
                                 <div class="col-12 col-lg-2"><div class="pms-registration-4col-label">Permanent Address</div></div>
                                 <div class="col-12 col-lg-10"><div class="pms-registration-details-value">@Model.PermanentAddress</div></div>
                             </div>
-                        </div>
-                    </div>
-
-                    <!-- Next of Kin Information Tab -->
-                    <div class="tab-pane fade" id="nominee" role="tabpanel" aria-labelledby="nominee-tab">
-                        <div class="pms-registration-4col-form">
                             <div class="row g-2 pms-registration-4col-row align-items-start">
                                 <div class="col-12 col-lg-2"><div class="pms-registration-4col-label">Next of Kin Name</div></div>
                                 <div class="col-12 col-lg-4"><div class="pms-registration-details-value">@(Model.NomineeName ?? "N/A")</div></div>
@@ -1056,7 +1045,6 @@
 
     .pms-customer-details .customer-tabs #personal-tab i { color: #2563eb !important; }
     .pms-customer-details .customer-tabs #contact-tab i { color: #059669 !important; }
-    .pms-customer-details .customer-tabs #nominee-tab i { color: #d97706 !important; }
     .pms-customer-details .customer-tabs #registration-tab i { color: #7c3aed !important; }
     .pms-customer-details .customer-tabs #allotments-tab i { color: #0284c7 !important; }
     .pms-customer-details .customer-tabs #transfers-tab i { color: #db2777 !important; }

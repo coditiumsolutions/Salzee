@@ -23,6 +23,17 @@
                     </button>
                 </form>
             }
+            @if (ViewBag.IsSoftwareRole == true)
+            {
+                <form asp-action="Delete" method="post" class="mb-0"
+                      onsubmit="return confirm('Permanently delete payment @Model.PaymentID? This cannot be undone.');">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="paymentId" value="@Model.PaymentID" />
+                    <button type="submit" class="btn btn-outline-danger btn-sm">
+                        <i class="fas fa-trash me-1"></i>Delete
+                    </button>
+                </form>
+            }
             <a asp-action="Index" class="btn btn-outline-secondary btn-sm">
                 <i class="fas fa-arrow-left me-1"></i>Back to Audit List
             </a>

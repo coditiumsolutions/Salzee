@@ -36,8 +36,11 @@ namespace Salzee.Controllers
 
             ViewBag.CanEdit = editLevels.Contains(perm);
             ViewBag.CanAdmin = perm == "Admin";
+            ViewBag.IsSoftwareRole = User.IsInRole("Software");
             return null;
         }
+
+        private bool IsSoftwareRole() => User.IsInRole("Software");
 
         // GET: /PaymentAudit
         public async Task<IActionResult> Index(string auditFilter = "", string customerFilter = "")
@@ -168,6 +171,53 @@ namespace Salzee.Controllers
             await _context.SaveChangesAsync();
 
             TempData["SuccessMessage"] = $"Audit status reset to Pending for payment {paymentId}.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        // POST: delete payment (Software role only)
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Delete(string paymentId)
+        {
+            var denied = await EnsurePermissionAsync("Read");
+            if (denied != null) return denied;
+
+            if (!IsSoftwareRole())
+                return RedirectToAction("AccessDenied", "Account");
+
+            if (string.IsNullOrWhiteSpace(paymentId))
+            {
+                TempData["ErrorMessage"] = "Payment ID is required.";
+                return RedirectToAction(nameof(Index));
+            }
+
+            var payment = await _context.Payments.FindAsync(paymentId);
+            if (payment == null)
+            {
+                TempData["ErrorMessage"] = "Payment not found.";
+                return RedirectToAction(nameof(Index));
+            }
+
+            var attachments = await _context.Attachments
+                .Where(a => a.RefType == "Payment" && a.RefID == paymentId)
+                .ToListAsync();
+            if (attachments.Count > 0)
+                _context.Attachments.RemoveRange(attachments);
+
+            var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            _context.ActivityLogs.Add(new ActivityLog
+            {
+                UserID = userId,
+                Action = $"Delete Payment (Audit). CustomerID: {payment.CustomerID ?? ""}; Amount: {payment.Amount:N0}; Status: {payment.AuditStatus ?? "Pending"}",
+                RefType = "Payment",
+                RefID = paymentId,
+                CreatedAt = DateTime.Now
+            });
+
+            _context.Payments.Remove(payment);
+            await _context.SaveChangesAsync();
+
+            TempData["SuccessMessage"] = $"Payment {paymentId} has been deleted.";
             return RedirectToAction(nameof(Index));
         }
     }

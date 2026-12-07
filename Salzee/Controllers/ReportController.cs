@@ -49,7 +49,9 @@ namespace Salzee.Controllers
             {
                 var pdf = await TryGetAccountStatementPdfAsync(id, cancellationToken);
                 if (pdf == null || pdf.Length == 0)
-                    return NotFound();
+                {
+                    return NotFound($"Account statement could not be generated for '{id}'. Customer may be missing or the report template failed.");
+                }
 
                 var fileName = $"AccountStatement_{id}.pdf";
                 Response.Headers["Content-Disposition"] = $"inline; filename=\"{fileName}\"";
@@ -57,7 +59,7 @@ namespace Salzee.Controllers
             }
             catch (KeyNotFoundException)
             {
-                return NotFound();
+                return NotFound($"Account statement not found for '{id}'.");
             }
             catch (Exception ex)
             {
@@ -83,9 +85,14 @@ namespace Salzee.Controllers
                 // timeout-only failures; HttpClient timeout still applies via configured TimeoutSeconds.
                 return await _reportService.GetAccountStatementPdfAsync(id, cancellationToken);
             }
-            catch (KeyNotFoundException)
+            catch (KeyNotFoundException ex)
             {
-                throw;
+                // External service may 404 even when the customer exists locally — fall back to RDLC.
+                _logger.LogWarning(
+                    ex,
+                    "External report service returned not-found for {CustomerId}; using in-process RDLC fallback.",
+                    id);
+                return await _localAccountStatementReport.RenderPdfAsync(id, cancellationToken);
             }
             catch (Exception ex) when (IsExternalReportServiceFailure(ex, cancellationToken))
             {

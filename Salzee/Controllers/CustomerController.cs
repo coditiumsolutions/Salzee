@@ -1923,13 +1923,138 @@ namespace Salzee.Controllers
         {
             var denied = await EnsurePermissionAsync("Admin");
             if (denied != null) return denied;
+
+            if (string.IsNullOrWhiteSpace(id))
+                return NotFound();
+
             var customer = await _context.Customers.FindAsync(id);
-            if (customer != null)
+            if (customer == null)
+                return RedirectToAction(nameof(Index));
+
+            var fullName = customer.FullName ?? "N/A";
+            var cnic = customer.CNIC ?? "N/A";
+            var customerId = customer.CustomerID!;
+
+            try
             {
-                var fullName = customer.FullName ?? "N/A";
-                var cnic = customer.CNIC ?? "N/A";
+                await using var tx = await _context.Database.BeginTransactionAsync();
+
+                // Remove dependent rows that block customer delete (Allotment FK, etc.)
+                var allotments = await _context.Allotments.Where(a => a.CustomerID == customerId).ToListAsync();
+                if (allotments.Count > 0)
+                {
+                    var allotmentIds = allotments.Select(a => a.AllotmentID).Where(x => !string.IsNullOrEmpty(x)).ToList();
+                    var allotmentAttachments = await _context.Attachments
+                        .Where(a => a.RefType == "Allotment" && allotmentIds.Contains(a.RefID))
+                        .ToListAsync();
+                    if (allotmentAttachments.Count > 0)
+                        _context.Attachments.RemoveRange(allotmentAttachments);
+                    _context.Allotments.RemoveRange(allotments);
+                }
+
+                var payments = await _context.Payments.Where(p => p.CustomerID == customerId).ToListAsync();
+                if (payments.Count > 0)
+                {
+                    var paymentIds = payments.Select(p => p.PaymentID).ToList();
+                    var paymentAttachments = await _context.Attachments
+                        .Where(a => a.RefType == "Payment" && paymentIds.Contains(a.RefID))
+                        .ToListAsync();
+                    if (paymentAttachments.Count > 0)
+                        _context.Attachments.RemoveRange(paymentAttachments);
+                    _context.Payments.RemoveRange(payments);
+                }
+
+                var possessions = await _context.Possessions.Where(p => p.CustomerID == customerId).ToListAsync();
+                if (possessions.Count > 0)
+                    _context.Possessions.RemoveRange(possessions);
+
+                var penalties = await _context.Penalties.Where(p => p.CustomerID == customerId).ToListAsync();
+                if (penalties.Count > 0)
+                    _context.Penalties.RemoveRange(penalties);
+
+                var waivers = await _context.Waivers.Where(w => w.CustomerID == customerId).ToListAsync();
+                if (waivers.Count > 0)
+                    _context.Waivers.RemoveRange(waivers);
+
+                var refunds = await _context.Refunds.Where(r => r.CustomerID == customerId).ToListAsync();
+                if (refunds.Count > 0)
+                {
+                    var refundIds = refunds.Select(r => r.RefundID).ToList();
+                    var refundCheques = await _context.RefundCheques.Where(c => refundIds.Contains(c.RefundID)).ToListAsync();
+                    if (refundCheques.Count > 0)
+                        _context.RefundCheques.RemoveRange(refundCheques);
+                    _context.Refunds.RemoveRange(refunds);
+                }
+
+                var transfers = await _context.Transfers.Where(t => t.CustomerID == customerId).ToListAsync();
+                if (transfers.Count > 0)
+                {
+                    var transferIds = transfers.Select(t => t.TransferID).ToList();
+                    var transferJointOwners = await _context.TransferJointOwners
+                        .Where(j => transferIds.Contains(j.TransferID) || j.CustomerID == customerId)
+                        .ToListAsync();
+                    if (transferJointOwners.Count > 0)
+                        _context.TransferJointOwners.RemoveRange(transferJointOwners);
+                    _context.Transfers.RemoveRange(transfers);
+                }
+                else
+                {
+                    var orphanTransferOwners = await _context.TransferJointOwners
+                        .Where(j => j.CustomerID == customerId)
+                        .ToListAsync();
+                    if (orphanTransferOwners.Count > 0)
+                        _context.TransferJointOwners.RemoveRange(orphanTransferOwners);
+                }
+
+                var ndcs = await _context.NDCs.Where(n => n.CustomerID == customerId).ToListAsync();
+                if (ndcs.Count > 0)
+                    _context.NDCs.RemoveRange(ndcs);
+
+                var jointOwners = await _context.JointOwners.Where(j => j.CustomerID == customerId).ToListAsync();
+                if (jointOwners.Count > 0)
+                    _context.JointOwners.RemoveRange(jointOwners);
+
+                var blockingLogs = await _context.BlockingLogs.Where(b => b.CustomerID == customerId).ToListAsync();
+                if (blockingLogs.Count > 0)
+                    _context.BlockingLogs.RemoveRange(blockingLogs);
+
+                var customerLogs = await _context.CustomerLogs.Where(cl => cl.CustomerID == customerId).ToListAsync();
+                if (customerLogs.Count > 0)
+                    _context.CustomerLogs.RemoveRange(customerLogs);
+
+                var tickets = await _context.Tickets.Where(t => t.CustomerID == customerId).ToListAsync();
+                if (tickets.Count > 0)
+                    _context.Tickets.RemoveRange(tickets);
+
+                var duplicateTransfers = await _context.DuplicateFileTransfers
+                    .Where(d => d.CustomerID == customerId)
+                    .ToListAsync();
+                if (duplicateTransfers.Count > 0)
+                    _context.DuplicateFileTransfers.RemoveRange(duplicateTransfers);
+
+                var updateRequests = await _context.CustomerUpdateRequests
+                    .Where(r => r.CustomerID == customerId)
+                    .ToListAsync();
+                if (updateRequests.Count > 0)
+                {
+                    var requestIds = updateRequests.Select(r => r.RequestID).ToList();
+                    var changes = await _context.CustomerUpdateRequestChanges
+                        .Where(c => requestIds.Contains(c.RequestID))
+                        .ToListAsync();
+                    if (changes.Count > 0)
+                        _context.CustomerUpdateRequestChanges.RemoveRange(changes);
+                    _context.CustomerUpdateRequests.RemoveRange(updateRequests);
+                }
+
+                var customerAttachments = await _context.Attachments
+                    .Where(a => a.RefType == "Customer" && a.RefID == customerId)
+                    .ToListAsync();
+                if (customerAttachments.Count > 0)
+                    _context.Attachments.RemoveRange(customerAttachments);
+
                 _context.Customers.Remove(customer);
                 await _context.SaveChangesAsync();
+                await tx.CommitAsync();
 
                 var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
                 if (!string.IsNullOrEmpty(userId))
@@ -1937,6 +2062,19 @@ namespace Salzee.Controllers
                     var actionDetail = $"Customer Deletion - {fullName} (CNIC: {cnic})";
                     await LogActivity(userId, actionDetail, "Customer", id);
                 }
+
+                TempData["SuccessMessage"] = $"Customer {customerId} and related records were deleted.";
+            }
+            catch (DbUpdateException ex)
+            {
+                var root = ex.GetBaseException().Message;
+                TempData["ErrorMessage"] = $"Could not delete customer because related records still exist. {root}";
+                return RedirectToAction(nameof(Delete), new { id });
+            }
+            catch (Exception ex)
+            {
+                TempData["ErrorMessage"] = $"Could not delete customer: {ex.GetBaseException().Message}";
+                return RedirectToAction(nameof(Delete), new { id });
             }
 
             return RedirectToAction(nameof(Index));

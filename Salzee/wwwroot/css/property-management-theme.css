@@ -371,7 +371,8 @@
 .pms-topbar-row--account {
     display: flex;
     align-items: center;
-    justify-content: flex-end;
+    justify-content: space-between;
+    gap: 0.75rem 1.25rem;
     min-height: var(--pms-topbar-account-height);
     padding: 0.3rem 1.25rem;
     background: var(--pms-topbar-row2-bg);
@@ -381,6 +382,19 @@
 .pms-topbar-modules-spacer {
     flex: 1 1 auto;
     min-width: 0;
+}
+
+.pms-topbar-brand-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    color: #ffffff;
+    font-size: 1rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .pms-topbar-separator {
@@ -502,6 +516,37 @@
     background: var(--pms-slate-200);
 }
 
+.pms-topbar-row--account .pms-topbar-modules {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.pms-topbar-row--account .pms-topbar-nav {
+    width: auto;
+    flex: 0 1 auto;
+    justify-content: flex-end;
+}
+
+/* Second top navbar module links: black text on white row */
+.pms-topbar-row--account .pms-topbar-module-link {
+    color: #000000 !important;
+}
+
+.pms-topbar-row--account .pms-topbar-module-link:hover {
+    color: #000000 !important;
+    border-bottom-color: rgba(0, 0, 0, 0.35);
+}
+
+.pms-topbar-row--account .pms-topbar-module-link.active {
+    color: #000000 !important;
+    font-weight: 700;
+    border-bottom-color: #c9a227;
+}
+
+.pms-topbar-row--account .pms-topbar-modules::-webkit-scrollbar-thumb {
+    background: rgba(0, 0, 0, 0.25);
+}
+
 .pms-topbar-link:hover {
     background: rgba(255, 255, 255, 0.18);
     border-color: rgba(255, 255, 255, 0.35);
@@ -569,7 +614,7 @@ body:has(.pms-topbar-stack) #appSidebar .sidebar-sticky-inner {
 @media (max-width: 768px) {
     body:has(.pms-topbar-stack) {
         --pms-topbar-modules-height: 44px;
-        --pms-topbar-account-height: 64px;
+        --pms-topbar-account-height: 88px;
         --pms-topbar-main-height: calc(var(--pms-topbar-modules-height) + var(--pms-topbar-account-height));
     }
 
@@ -578,7 +623,13 @@ body:has(.pms-topbar-stack) #appSidebar .sidebar-sticky-inner {
     }
 
     .pms-topbar-row--account {
+        flex-wrap: wrap;
         padding: 0.35rem 0.75rem;
+    }
+
+    .pms-topbar-row--account .pms-topbar-nav {
+        width: 100%;
+        justify-content: flex-start;
     }
 
     .pms-topbar-module-link {
@@ -831,6 +882,26 @@ body:has(.pms-dashboard) .main-content {
     border-radius: 0 !important;
     background-color: rgba(255, 255, 255, 0.18) !important;
     text-decoration: none !important;
+}
+
+/* Sublinks: golden text (override generic white nav-link rules) */
+#appSidebar .sidebar-subsection-child .nav-link,
+#appSidebar .sidebar-subsection-child .nav-link:hover,
+#appSidebar .sidebar-subsection-child .nav-link.active,
+#appSidebar .sidebar-module-item.sidebar-subsection-child .nav-link,
+#appSidebar .sidebar-module-item.sidebar-subsection-child .nav-link:hover,
+#appSidebar .sidebar-module-item.sidebar-subsection-child .nav-link.active,
+#appSidebar .sidebar-submenu .nav-link,
+#appSidebar .sidebar-submenu .nav-link:hover,
+#appSidebar .sidebar-submenu .nav-link.active {
+    color: #c9a227 !important;
+}
+
+#appSidebar .sidebar-subsection-child .nav-link:hover,
+#appSidebar .sidebar-subsection-child .nav-link.active,
+#appSidebar .sidebar-submenu .nav-link:hover,
+#appSidebar .sidebar-submenu .nav-link.active {
+    color: #e5c76b !important;
 }
 
 /* Page header banner — top of main content, matches sidebar */

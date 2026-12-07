@@ -3,6 +3,8 @@
     ViewData["Title"] = "Edit User";
     ViewData["HidePageBanner"] = true;
     var perms = ViewBag.ModulePermissions as Dictionary<string, string> ?? new Dictionary<string, string>();
+    var roles = ViewBag.Roles as List<Salzee.Models.ACL> ?? new List<Salzee.Models.ACL>();
+    var selectedRoleIds = ViewBag.SelectedRoleIds as List<string> ?? new List<string>();
 }
 
 <div class="pms-settings-edit pms-edit-user">
@@ -115,7 +117,7 @@
                         </div>
                     </div>
 
-                    <div class="row g-2 align-items-center mb-0">
+                    <div class="row g-2 align-items-center mb-2">
                         <div class="col-12 col-lg-2">
                             <label asp-for="UserType" class="form-label mb-0 fw-semibold">User Type</label>
                         </div>
@@ -135,6 +137,28 @@
                                 <input asp-for="IsActive" class="form-check-input" type="checkbox" />
                                 <label asp-for="IsActive" class="form-check-label small">Active User</label>
                             </div>
+                        </div>
+                    </div>
+
+                    <div class="row g-2 align-items-start mb-0">
+                        <div class="col-12 col-lg-2">
+                            <label class="form-label mb-0 fw-semibold">Roles</label>
+                        </div>
+                        <div class="col-12 col-lg-10">
+                            <div class="d-flex flex-wrap gap-3">
+                                @foreach (var role in roles)
+                                {
+                                    var isChecked = selectedRoleIds.Any(id => string.Equals(id?.Trim(), role.RoleID?.Trim(), StringComparison.OrdinalIgnoreCase));
+                                    <div class="form-check mb-0">
+                                        <input class="form-check-input" type="checkbox" name="SelectedRoles" value="@role.RoleID"
+                                               id="role_@role.RoleID" @(isChecked ? "checked" : null) />
+                                        <label class="form-check-label small" for="role_@role.RoleID">
+                                            @(role.RoleName ?? role.RoleID)
+                                        </label>
+                                    </div>
+                                }
+                            </div>
+                            <small class="text-muted">Select one or more roles (e.g. Admin and Software).</small>
                         </div>
                     </div>
                 </div>
@@ -212,11 +236,16 @@
             </div>
         </div>
 
-        <div class="d-flex justify-content-end gap-1 mb-3">
-            <button type="submit" class="btn btn-sm btn-primary py-0 px-2">
-                <i class="fas fa-save me-1"></i>Save Changes
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+            <button type="button" id="btnDeleteUser" class="btn btn-sm btn-outline-danger py-0 px-2">
+                <i class="fas fa-trash me-1"></i>Delete
             </button>
-            <a asp-action="Users" class="btn btn-sm btn-outline-secondary py-0 px-2">Cancel</a>
+            <div class="d-flex gap-1">
+                <button type="submit" class="btn btn-sm btn-primary py-0 px-2">
+                    <i class="fas fa-save me-1"></i>Save Changes
+                </button>
+                <a asp-action="Users" class="btn btn-sm btn-outline-secondary py-0 px-2">Cancel</a>
+            </div>
         </div>
     </form>
 
@@ -320,19 +349,59 @@
     }
 
     .pms-edit-user .form-label,
-    .pms-edit-user .form-control,
-    .pms-edit-user .form-select,
-    .pms-edit-user small,
+    .pms-edit-user .form-check-label,
     .pms-edit-user td {
-        color: #000;
+        color: #000 !important;
+    }
+
+    .pms-edit-user .pms-registration-4col-form > .row {
+        border-bottom: 1px solid #cbd5e1;
+        padding-bottom: 0.55rem !important;
+        margin-bottom: 0.55rem !important;
+    }
+
+    .pms-edit-user .pms-registration-4col-form > .row:last-child {
+        border-bottom: none;
+        margin-bottom: 0 !important;
+        padding-bottom: 0 !important;
+    }
+
+    .pms-edit-user .form-control,
+    .pms-edit-user .form-select {
+        border-radius: 0 !important;
+        color: #2563eb !important;
+    }
+
+    .pms-edit-user .form-control:disabled,
+    .pms-edit-user .form-control[readonly] {
+        color: #2563eb !important;
+        background-color: #f8fafc;
+    }
+
+    .pms-edit-user .form-control::placeholder {
+        color: #93c5fd;
+    }
+
+    .pms-edit-user .module-permission-select {
+        border-radius: 0 !important;
+        color: #2563eb !important;
+    }
+
+    .pms-edit-user small {
+        color: #64748b;
     }
 
     .pms-edit-user-perms thead th {
         background: #E8EAE4 !important;
-        color: #334155 !important;
+        color: #000 !important;
         font-size: 0.75rem;
         font-weight: 600;
         border-bottom: 1px solid #d1d5db;
+    }
+
+    .pms-edit-user-perms tbody td {
+        border-bottom: 1px solid #cbd5e1;
+        color: #000 !important;
     }
 </style>
 
@@ -342,6 +411,28 @@
         $(document).ready(function () {
             $(document).on('click', '.js-set-all-permissions', function () {
                 $('.module-permission-select').val($(this).data('permission'));
+            });
+
+            $('#btnDeleteUser').on('click', function () {
+                if (!confirm('Are you sure you want to permanently delete this user? This cannot be undone.')) {
+                    return;
+                }
+                $.ajax({
+                    url: '@Url.Action("DeleteUser", "Account")',
+                    type: 'POST',
+                    data: { userId: '@Model.UserID' },
+                    success: function (response) {
+                        if (response.success) {
+                            alert(response.message);
+                            window.location.href = '@Url.Action("Users", "Account")';
+                        } else {
+                            alert('Error: ' + response.message);
+                        }
+                    },
+                    error: function () {
+                        alert('An error occurred while deleting the user.');
+                    }
+                });
             });
         });
     </script>

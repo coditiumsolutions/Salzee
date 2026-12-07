@@ -4,9 +4,10 @@
     ViewData["Title"] = "Registration";
 }
 
+<div class="pms-registration-create-page">
 <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
-    <h5 class="mb-0">Registration</h5>
-    <a asp-action="Index" class="btn btn-outline-secondary btn-sm py-0 px-2">
+    <h5 class="mb-0 pms-registration-create-title">Registration</h5>
+    <a asp-action="Index" class="btn btn-outline-primary btn-sm py-0 px-2 pms-registration-create-link">
         <i class="fas fa-arrow-left me-1"></i>Back to List
     </a>
 </div>
@@ -27,7 +28,7 @@
                 <div class="row g-2 pms-registration-4col-row align-items-center mb-2">
                     <div class="col-12 col-md-2">
                         <label asp-for="FullName" class="form-label fw-semibold mb-0 small">
-                            <i class="fas fa-user me-1" style="color:var(--primary)"></i>Full Name <span class="text-danger">*</span>
+                            <i class="fas fa-user me-1"></i>Full Name <span class="text-danger">*</span>
                         </label>
                     </div>
                     <div class="col-12 col-md-4">
@@ -36,7 +37,7 @@
                     </div>
                     <div class="col-12 col-md-2">
                         <label asp-for="Phone" class="form-label fw-semibold mb-0 small">
-                            <i class="fas fa-phone me-1" style="color:var(--primary)"></i>Phone Number <span class="text-danger">*</span>
+                            <i class="fas fa-phone me-1"></i>Phone Number <span class="text-danger">*</span>
                         </label>
                     </div>
                     <div class="col-12 col-md-4">
@@ -48,7 +49,7 @@
                 <div class="row g-2 pms-registration-4col-row align-items-center mb-2">
                     <div class="col-12 col-md-2">
                         <label asp-for="CNIC" class="form-label fw-semibold mb-0 small">
-                            <i class="fas fa-id-card me-1" style="color:var(--primary)"></i>CNIC
+                            <i class="fas fa-id-card me-1"></i>CNIC
                         </label>
                     </div>
                     <div class="col-12 col-md-4">
@@ -58,7 +59,7 @@
                     </div>
                     <div class="col-12 col-md-2">
                         <label asp-for="Email" class="form-label fw-semibold mb-0 small">
-                            <i class="fas fa-envelope me-1" style="color:var(--primary)"></i>Email Address
+                            <i class="fas fa-envelope me-1"></i>Email Address
                         </label>
                     </div>
                     <div class="col-12 col-md-4">
@@ -70,7 +71,7 @@
                 <div class="row g-2 pms-registration-4col-row align-items-center mb-2">
                     <div class="col-12 col-md-2">
                         <label asp-for="PassportNo" class="form-label fw-semibold mb-0 small">
-                            <i class="fas fa-passport me-1" style="color:var(--primary)"></i>Passport Number
+                            <i class="fas fa-passport me-1"></i>Passport Number
                         </label>
                     </div>
                     <div class="col-12 col-md-4">
@@ -81,7 +82,7 @@
                     </div>
                     <div class="col-12 col-md-2">
                         <label asp-for="ProjectID" class="form-label fw-semibold mb-0 small">
-                            <i class="fas fa-building me-1" style="color:var(--primary)"></i>Project <span class="text-danger">*</span>
+                            <i class="fas fa-building me-1"></i>Project <span class="text-danger">*</span>
                         </label>
                     </div>
                     <div class="col-12 col-md-4">
@@ -106,7 +107,7 @@
                 <div class="row g-2 pms-registration-4col-row align-items-center mb-2">
                     <div class="col-12 col-md-2">
                         <label asp-for="FormNo" class="form-label fw-semibold mb-0 small">
-                            <i class="fas fa-hashtag me-1" style="color:var(--primary)"></i>Form No
+                            <i class="fas fa-hashtag me-1"></i>Form No
                         </label>
                     </div>
                     <div class="col-12 col-md-4">
@@ -115,7 +116,7 @@
                     </div>
                     <div class="col-12 col-md-2">
                         <label asp-for="Size" class="form-label fw-semibold mb-0 small">
-                            <i class="fas fa-ruler-combined me-1" style="color:var(--primary)"></i>Size <span class="text-danger">*</span>
+                            <i class="fas fa-ruler-combined me-1"></i>Size <span class="text-danger">*</span>
                         </label>
                     </div>
                     <div class="col-12 col-md-4">
@@ -129,7 +130,7 @@
                 <div class="row g-2 pms-registration-4col-row align-items-center mb-2">
                     <div class="col-12 col-md-2">
                         <label asp-for="SubProject" class="form-label fw-semibold mb-0 small">
-                            <i class="fas fa-sitemap me-1" style="color:var(--primary)"></i>SubProject
+                            <i class="fas fa-sitemap me-1"></i>SubProject
                         </label>
                     </div>
                     <div class="col-12 col-md-4">
@@ -142,13 +143,14 @@
             </div>
 
             <div class="mt-2 d-flex justify-content-end gap-2 pms-registration-create-actions">
-                <a asp-action="Index" class="btn btn-sm btn-outline-secondary">Cancel</a>
-                <button type="submit" class="btn btn-sm fw-semibold" style="background:linear-gradient(135deg,var(--primary) 0%,var(--primary-light) 100%);color:white;border:none;">
+                <a asp-action="Index" class="btn btn-sm btn-outline-primary">Cancel</a>
+                <button type="submit" class="btn btn-sm btn-primary fw-semibold">
                     <i class="fas fa-check me-1"></i>Save
                 </button>
             </div>
         </form>
     </div>
+</div>
 </div>
 
 @section Scripts {

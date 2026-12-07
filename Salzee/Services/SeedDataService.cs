@@ -16,6 +16,8 @@ namespace Salzee.Services
 
         public async Task SeedAsync()
         {
+            await EnsureUserRolesTableAsync();
+
             // Seed ACL Roles
             await SeedRoles();
 
@@ -250,6 +252,28 @@ namespace Salzee.Services
             }
         }
 
+        private async Task EnsureUserRolesTableAsync()
+        {
+            try
+            {
+                await _context.Database.ExecuteSqlRawAsync(@"
+IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = N'UserRoles' AND schema_id = SCHEMA_ID(N'dbo'))
+BEGIN
+    CREATE TABLE [dbo].[UserRoles] (
+        [UserID] CHAR(10) NOT NULL,
+        [RoleID] CHAR(10) NOT NULL,
+        CONSTRAINT [PK_UserRoles] PRIMARY KEY ([UserID], [RoleID]),
+        CONSTRAINT [FK_UserRoles_Users] FOREIGN KEY ([UserID]) REFERENCES [dbo].[Users]([UserID]),
+        CONSTRAINT [FK_UserRoles_ACL] FOREIGN KEY ([RoleID]) REFERENCES [dbo].[ACL]([RoleID])
+    );
+END");
+            }
+            catch
+            {
+                // Table may already exist or DB permissions may block DDL; continue seeding.
+            }
+        }
+
         private async Task SeedRoles()
         {
             if (!await _context.ACLs.AnyAsync())
@@ -258,11 +282,39 @@ namespace Salzee.Services
                 {
                     new ACL { RoleID = "ADMIN001", RoleName = "Admin", Permissions = "All" },
                     new ACL { RoleID = "MANAGER01", RoleName = "Manager", Permissions = "Customers,Properties,Payments" },
-                    new ACL { RoleID = "STAFF001", RoleName = "Staff", Permissions = "Customers,Properties" }
+                    new ACL { RoleID = "STAFF001", RoleName = "Staff", Permissions = "Customers,Properties" },
+                    new ACL { RoleID = "SOFT001", RoleName = "Software", Permissions = "All" }
                 };
 
                 _context.ACLs.AddRange(roles);
                 await _context.SaveChangesAsync();
+            }
+            else if (!await _context.ACLs.AnyAsync(r => r.RoleName == "Software" || r.RoleID == "SOFT001"))
+            {
+                _context.ACLs.Add(new ACL
+                {
+                    RoleID = "SOFT001",
+                    RoleName = "Software",
+                    Permissions = "All"
+                });
+                await _context.SaveChangesAsync();
+            }
+
+            try
+            {
+                await _context.Database.ExecuteSqlRawAsync(@"
+INSERT INTO [dbo].[UserRoles] ([UserID], [RoleID])
+SELECT u.[UserID], u.[RoleID]
+FROM [dbo].[Users] u
+WHERE u.[RoleID] IS NOT NULL
+  AND NOT EXISTS (
+      SELECT 1 FROM [dbo].[UserRoles] ur
+      WHERE ur.[UserID] = u.[UserID] AND ur.[RoleID] = u.[RoleID]
+  )");
+            }
+            catch
+            {
+                // Ignore backfill failures (table missing / permissions).
             }
         }
 

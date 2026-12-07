@@ -38,13 +38,6 @@ public sealed class NavigationService : INavigationService
                     Action = "PendingCustomers",
                     IconClass = "fas fa-user-clock me-2",
                     ActiveAction = "PendingCustomers"
-                },
-                new NavigationMenuItemViewModel
-                {
-                    Label = "Registration",
-                    Controller = "Registration",
-                    Action = "Index",
-                    IconClass = "fas fa-file-alt me-2"
                 }
             }
         },
@@ -333,6 +326,11 @@ public sealed class NavigationService : INavigationService
     {
         if (string.IsNullOrEmpty(controller))
             return null;
+
+        if (string.Equals(controller, "Registration", StringComparison.OrdinalIgnoreCase))
+        {
+            return NavigationModuleKeys.Customer;
+        }
 
         if (string.Equals(controller, "Customer", StringComparison.OrdinalIgnoreCase)
             && string.Equals(action, "ByProject", StringComparison.OrdinalIgnoreCase))

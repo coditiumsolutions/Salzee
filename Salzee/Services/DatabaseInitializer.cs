@@ -30,6 +30,7 @@ namespace Salzee.Services
                 await EnsureClientCertificateSecurityTablesAsync(context);
                 await PossessionSchemaEnsurer.EnsureAsync(context);
                 await UsersTwoFactorSchemaEnsurer.EnsureAsync(context);
+                await UserRolesSchemaEnsurer.EnsureAsync(context);
                 await EnsureAccSchemaAsync(context);
 
                 // Seed initial data

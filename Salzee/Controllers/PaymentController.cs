@@ -54,6 +54,7 @@ namespace Salzee.Controllers
             ViewBag.CanCreate = _modulePermission.CanEdit(perm);
             ViewBag.CanEdit = _modulePermission.CanEdit(perm);
             ViewBag.CanDelete = _modulePermission.CanDelete(perm);
+            ViewBag.IsSoftwareRole = User.IsInRole("Software");
             return null;
         }
 
@@ -1298,8 +1299,15 @@ namespace Salzee.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> DeletePayment(string paymentId)
         {
-            var denied = await EnsurePermissionAsync("Edit");
+            var denied = await EnsurePermissionAsync("Read");
             if (denied != null) return denied;
+
+            if (!User.IsInRole("Software"))
+            {
+                TempData["Error"] = "Only Software role users can delete payments.";
+                return RedirectToAction(nameof(CustomerPayments));
+            }
+
             if (string.IsNullOrWhiteSpace(paymentId))
             {
                 TempData["Error"] = "Payment ID is required.";
@@ -1313,16 +1321,16 @@ namespace Salzee.Controllers
                 return RedirectToAction(nameof(CustomerPayments));
             }
 
-            if (string.Equals(payment.AuditStatus?.Trim(), "Approved", StringComparison.OrdinalIgnoreCase))
-            {
-                TempData["Error"] = "This payment is auditor-approved and cannot be deleted.";
-                return RedirectToAction(nameof(CustomerPayments));
-            }
+            var attachments = await _context.Attachments
+                .Where(a => a.RefType == "Payment" && a.RefID == paymentId)
+                .ToListAsync();
+            if (attachments.Count > 0)
+                _context.Attachments.RemoveRange(attachments);
 
             var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (!string.IsNullOrEmpty(userId))
             {
-                var actionText = $"Delete Payment. CustomerID: {payment.CustomerID ?? ""}";
+                var actionText = $"Delete Payment. CustomerID: {payment.CustomerID ?? ""}; Audit: {payment.AuditStatus ?? "Pending"}";
                 await LogActivityAsync(userId, actionText, "Payment", payment.PaymentID);
             }
 
@@ -1331,6 +1339,41 @@ namespace Salzee.Controllers
 
             TempData["Success"] = "Payment deleted successfully.";
             return RedirectToAction(nameof(CustomerPayments));
+        }
+
+        [HttpGet]
+        public async Task<IActionResult> PaymentDetails(string paymentId)
+        {
+            var denied = await EnsurePermissionAsync("Read");
+            if (denied != null) return denied;
+            if (string.IsNullOrWhiteSpace(paymentId))
+            {
+                TempData["Error"] = "Payment ID is required.";
+                return RedirectToAction(nameof(CustomerPayments));
+            }
+
+            var payment = await _context.Payments
+                .Include(p => p.Customer)
+                .Include(p => p.PaymentSchedule)
+                    .ThenInclude(ps => ps.PaymentPlan)
+                        .ThenInclude(pl => pl!.Project)
+                .Include(p => p.AuditedByUser)
+                .AsNoTracking()
+                .FirstOrDefaultAsync(p => p.PaymentID == paymentId);
+
+            if (payment == null)
+            {
+                TempData["Error"] = "Payment not found.";
+                return RedirectToAction(nameof(CustomerPayments));
+            }
+
+            ViewBag.PaymentAttachments = await _context.Attachments
+                .AsNoTracking()
+                .Where(a => a.RefType == "Payment" && a.RefID == paymentId)
+                .OrderByDescending(a => a.UploadedAt)
+                .ToListAsync();
+
+            return View(payment);
         }
 
         [HttpGet]

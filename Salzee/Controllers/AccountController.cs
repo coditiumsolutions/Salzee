@@ -387,8 +387,8 @@ namespace Salzee.Controllers
                 new Claim("SessionID", session.SessionID)
             };
 
-            if (user.Role != null)
-                claims.Add(new Claim(ClaimTypes.Role, user.Role.RoleName ?? ""));
+            foreach (var roleName in await GetUserRoleNamesAsync(user))
+                claims.Add(new Claim(ClaimTypes.Role, roleName));
 
             var claimsIdentity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
             var authProperties = new AuthenticationProperties
@@ -597,9 +597,10 @@ namespace Salzee.Controllers
 
         [HttpGet]
         [Authorize(Roles = "Admin")]
-        public IActionResult CreateUser()
+        public async Task<IActionResult> CreateUser()
         {
-            ViewBag.Roles = _context.ACLs.ToList();
+            ViewBag.Roles = await _context.ACLs.OrderBy(r => r.RoleName).ToListAsync();
+            ViewBag.SelectedRoleIds = new List<string>();
             SetUsersConfigViewBag();
             ViewBag.ModuleKeys = ModuleKeys;
             ViewBag.PermissionOptions = PermissionOptions;
@@ -612,14 +613,16 @@ namespace Salzee.Controllers
         {
             if (ModelState.IsValid)
             {
-                user.RoleID = await ResolveRoleIdForUserTypeAsync(user.UserType, null);
+                var selectedRoleIds = GetSelectedRoleIdsFromForm();
+                user.RoleID = await ResolvePrimaryRoleIdAsync(user.UserType, selectedRoleIds, null);
 
                 // Check if email already exists
                 var existingUser = await _context.Users.FirstOrDefaultAsync(u => u.Email == user.Email);
                 if (existingUser != null)
                 {
                     ViewBag.Error = "Email already exists.";
-                    ViewBag.Roles = _context.ACLs.ToList();
+                    ViewBag.Roles = await _context.ACLs.OrderBy(r => r.RoleName).ToListAsync();
+                    ViewBag.SelectedRoleIds = selectedRoleIds;
                     SetUsersConfigViewBag();
                     ViewBag.ModuleKeys = ModuleKeys;
                     ViewBag.PermissionOptions = PermissionOptions;
@@ -634,6 +637,7 @@ namespace Salzee.Controllers
                 _context.Users.Add(user);
                 await _context.SaveChangesAsync();
 
+                await SaveUserRolesAsync(user.UserID, selectedRoleIds, user.RoleID);
                 await SaveModulePermissionsFromFormAsync(user.UserID);
 
                 var currentUserId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
@@ -652,7 +656,8 @@ namespace Salzee.Controllers
                 return RedirectToAction("Users");
             }
 
-            ViewBag.Roles = _context.ACLs.ToList();
+            ViewBag.Roles = await _context.ACLs.OrderBy(r => r.RoleName).ToListAsync();
+            ViewBag.SelectedRoleIds = GetSelectedRoleIdsFromForm();
             SetUsersConfigViewBag();
             ViewBag.ModuleKeys = ModuleKeys;
             ViewBag.PermissionOptions = PermissionOptions;
@@ -691,6 +696,17 @@ namespace Salzee.Controllers
                 return NotFound();
             }
 
+            try
+            {
+                user.UserRoles = await _context.UserRoles
+                    .Where(ur => ur.UserID == user.UserID)
+                    .ToListAsync();
+            }
+            catch
+            {
+                user.UserRoles = new List<UserRole>();
+            }
+
             // Try to load ActivityLogs separately (table may not exist)
             try
             {
@@ -704,7 +720,8 @@ namespace Salzee.Controllers
                 user.ActivityLogs = new List<ActivityLog>();
             }
 
-            ViewBag.Roles = _context.ACLs.ToList();
+            ViewBag.Roles = await _context.ACLs.OrderBy(r => r.RoleName).ToListAsync();
+            ViewBag.SelectedRoleIds = await GetAssignedRoleIdsAsync(user);
             SetUsersConfigViewBag();
             ViewBag.ModuleKeys = ModuleKeys;
             ViewBag.PermissionOptions = PermissionOptions;
@@ -716,6 +733,8 @@ namespace Salzee.Controllers
         [Authorize(Roles = "Admin")]
         public async Task<IActionResult> EditUser(User user)
         {
+            var selectedRoleIds = GetSelectedRoleIdsFromForm();
+
             if (ModelState.IsValid)
             {
                 try
@@ -726,7 +745,8 @@ namespace Salzee.Controllers
                     if (existingUser != null)
                     {
                         ViewBag.Error = "Email already exists for another user.";
-                        ViewBag.Roles = _context.ACLs.ToList();
+                        ViewBag.Roles = await _context.ACLs.OrderBy(r => r.RoleName).ToListAsync();
+                        ViewBag.SelectedRoleIds = selectedRoleIds;
                         SetUsersConfigViewBag();
                         ViewBag.ModuleKeys = ModuleKeys;
                         ViewBag.PermissionOptions = PermissionOptions;
@@ -736,7 +756,7 @@ namespace Salzee.Controllers
 
                     var existing = await _context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.UserID == user.UserID);
                     if (existing == null) return NotFound();
-                    user.RoleID = await ResolveRoleIdForUserTypeAsync(user.UserType, existing.RoleID);
+                    user.RoleID = await ResolvePrimaryRoleIdAsync(user.UserType, selectedRoleIds, existing.RoleID);
                     user.PasswordHash = existing.PasswordHash;
                     user.CreatedAt = existing.CreatedAt;
                     user.TwoFactorEnabled = existing.TwoFactorEnabled;
@@ -744,6 +764,7 @@ namespace Salzee.Controllers
                     _context.Users.Update(user);
                     await _context.SaveChangesAsync();
 
+                    await SaveUserRolesAsync(user.UserID, selectedRoleIds, user.RoleID);
                     await SaveModulePermissionsFromFormAsync(user.UserID);
 
                     var currentUserId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
@@ -759,8 +780,8 @@ namespace Salzee.Controllers
                         }
                     }
 
-                    TempData["Success"] = "User updated successfully.";
-                    return RedirectToAction("Users");
+                    TempData["Success"] = "User updated successfully. Re-login is required for role changes to take effect for that user.";
+                    return RedirectToAction(nameof(EditUser), new { id = user.UserID });
                 }
                 catch (Exception)
                 {
@@ -768,7 +789,8 @@ namespace Salzee.Controllers
                 }
             }
 
-            ViewBag.Roles = _context.ACLs.ToList();
+            ViewBag.Roles = await _context.ACLs.OrderBy(r => r.RoleName).ToListAsync();
+            ViewBag.SelectedRoleIds = selectedRoleIds;
             SetUsersConfigViewBag();
             ViewBag.ModuleKeys = ModuleKeys;
             ViewBag.PermissionOptions = PermissionOptions;
@@ -940,6 +962,111 @@ namespace Salzee.Controllers
                 });
             }
             await _context.SaveChangesAsync();
+        }
+
+        private List<string> GetSelectedRoleIdsFromForm()
+        {
+            return Request.Form["SelectedRoles"]
+                .Where(v => !string.IsNullOrWhiteSpace(v))
+                .Select(v => v!.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+
+        private async Task<List<string>> GetAssignedRoleIdsAsync(User user)
+        {
+            var fromJunction = await _context.UserRoles
+                .AsNoTracking()
+                .Where(ur => ur.UserID == user.UserID)
+                .Select(ur => ur.RoleID)
+                .ToListAsync();
+
+            if (fromJunction.Count > 0)
+                return fromJunction;
+
+            if (!string.IsNullOrWhiteSpace(user.RoleID))
+                return new List<string> { user.RoleID.Trim() };
+
+            return new List<string>();
+        }
+
+        private async Task SaveUserRolesAsync(string userId, List<string> selectedRoleIds, string? primaryRoleId)
+        {
+            var validRoleIds = await _context.ACLs
+                .Where(r => selectedRoleIds.Contains(r.RoleID))
+                .Select(r => r.RoleID)
+                .ToListAsync();
+
+            if (validRoleIds.Count == 0 && !string.IsNullOrWhiteSpace(primaryRoleId))
+                validRoleIds.Add(primaryRoleId.Trim());
+
+            var existing = await _context.UserRoles.Where(ur => ur.UserID == userId).ToListAsync();
+            _context.UserRoles.RemoveRange(existing);
+
+            foreach (var roleId in validRoleIds.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                _context.UserRoles.Add(new UserRole
+                {
+                    UserID = userId,
+                    RoleID = roleId
+                });
+            }
+
+            await _context.SaveChangesAsync();
+        }
+
+        private async Task<List<string>> GetUserRoleNamesAsync(User user)
+        {
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            if (!string.IsNullOrWhiteSpace(user.Role?.RoleName))
+                names.Add(user.Role.RoleName.Trim());
+
+            try
+            {
+                var extra = await _context.UserRoles
+                    .AsNoTracking()
+                    .Where(ur => ur.UserID == user.UserID)
+                    .Include(ur => ur.Role)
+                    .Select(ur => ur.Role!.RoleName)
+                    .Where(n => n != null && n != "")
+                    .ToListAsync();
+
+                foreach (var name in extra)
+                    names.Add(name!.Trim());
+            }
+            catch
+            {
+                // UserRoles table may not exist yet
+            }
+
+            return names.ToList();
+        }
+
+        private async Task<string?> ResolvePrimaryRoleIdAsync(string? userType, List<string> selectedRoleIds, string? fallbackRoleId)
+        {
+            if (selectedRoleIds.Count > 0)
+            {
+                var adminRoleId = await _context.ACLs
+                    .Where(r => r.RoleName == "Admin")
+                    .Select(r => r.RoleID)
+                    .FirstOrDefaultAsync();
+
+                if (!string.IsNullOrWhiteSpace(adminRoleId) &&
+                    selectedRoleIds.Any(id => string.Equals(id, adminRoleId, StringComparison.OrdinalIgnoreCase)))
+                {
+                    return adminRoleId;
+                }
+
+                var firstValid = await _context.ACLs
+                    .Where(r => selectedRoleIds.Contains(r.RoleID))
+                    .Select(r => r.RoleID)
+                    .FirstOrDefaultAsync();
+                if (!string.IsNullOrWhiteSpace(firstValid))
+                    return firstValid;
+            }
+
+            return await ResolveRoleIdForUserTypeAsync(userType, fallbackRoleId);
         }
 
         private async Task<string?> ResolveRoleIdForUserTypeAsync(string? userType, string? fallbackRoleId)

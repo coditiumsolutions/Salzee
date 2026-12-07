@@ -2,6 +2,8 @@
 @{
     ViewData["Title"] = "Create New User";
     ViewData["HidePageBanner"] = true;
+    var roles = ViewBag.Roles as List<Salzee.Models.ACL> ?? new List<Salzee.Models.ACL>();
+    var selectedRoleIds = ViewBag.SelectedRoleIds as List<string> ?? new List<string>();
 }
 
 <div class="pms-settings-edit pms-create-user">
@@ -117,6 +119,28 @@
                                 <input asp-for="IsActive" class="form-check-input" type="checkbox" checked />
                                 <label asp-for="IsActive" class="form-check-label small">Active User</label>
                             </div>
+                        </div>
+                    </div>
+
+                    <div class="row g-2 align-items-start mb-2">
+                        <div class="col-12 col-lg-2">
+                            <label class="form-label mb-0 fw-semibold">Roles</label>
+                        </div>
+                        <div class="col-12 col-lg-10">
+                            <div class="d-flex flex-wrap gap-3">
+                                @foreach (var role in roles)
+                                {
+                                    var isChecked = selectedRoleIds.Any(id => string.Equals(id?.Trim(), role.RoleID?.Trim(), StringComparison.OrdinalIgnoreCase));
+                                    <div class="form-check mb-0">
+                                        <input class="form-check-input" type="checkbox" name="SelectedRoles" value="@role.RoleID"
+                                               id="role_@role.RoleID" @(isChecked ? "checked" : null) />
+                                        <label class="form-check-label small" for="role_@role.RoleID">
+                                            @(role.RoleName ?? role.RoleID)
+                                        </label>
+                                    </div>
+                                }
+                            </div>
+                            <small class="text-muted">Select one or more roles (e.g. Admin and Software).</small>
                         </div>
                     </div>
                 </div>

@@ -2,30 +2,40 @@
 
 @{
     var showModules = Model.NavigationShell?.ShowModuleNavigation == true;
+    var topNavOrder = new[]
+    {
+        Salzee.ViewModels.NavigationModuleKeys.Customer,
+        Salzee.ViewModels.NavigationModuleKeys.Payments,
+        Salzee.ViewModels.NavigationModuleKeys.Property
+    };
+    var modulesByKey = showModules
+        ? Model.NavigationShell!.Modules.ToDictionary(m => m.Key, StringComparer.OrdinalIgnoreCase)
+        : new Dictionary<string, Salzee.ViewModels.NavigationModuleViewModel>(StringComparer.OrdinalIgnoreCase);
+    var currentController = ViewContext.RouteData.Values["controller"]?.ToString();
+    var currentAction = ViewContext.RouteData.Values["action"]?.ToString();
+    var isTransfersActive = string.Equals(currentController, "Transfer", StringComparison.OrdinalIgnoreCase);
+    var isWorkspaceActive = showModules
+        && (string.Equals(
+                Model.NavigationShell!.ActiveModuleKey,
+                Salzee.ViewModels.NavigationModuleKeys.OtherLinks,
+                StringComparison.OrdinalIgnoreCase)
+            || (string.Equals(currentController, "Home", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(currentAction, "Workspace", StringComparison.OrdinalIgnoreCase)));
 }
 
 <div class="pms-topbar-stack pms-topbar-stack--dual-row@(showModules ? " pms-topbar-stack--with-modules" : "")">
     <header class="pms-topbar" role="banner">
         <div class="pms-topbar-row pms-topbar-row--modules">
+            <div class="pms-topbar-brand-title">Property Management System</div>
+            <a class="pms-topbar-link pms-topbar-logout" asp-controller="Account" asp-action="Logout">
+                <i class="bi bi-box-arrow-right" aria-hidden="true"></i>
+                <span>Logout</span>
+            </a>
+        </div>
+        <div class="pms-topbar-row pms-topbar-row--account">
             @if (showModules)
             {
-                <nav class="pms-topbar-modules" aria-label="Main modules">
-                    @{
-                        var topNavOrder = new[]
-                        {
-                            Salzee.ViewModels.NavigationModuleKeys.Customer,
-                            Salzee.ViewModels.NavigationModuleKeys.Payments,
-                            Salzee.ViewModels.NavigationModuleKeys.Property
-                        };
-                        var modulesByKey = Model.NavigationShell!.Modules
-                            .ToDictionary(m => m.Key, StringComparer.OrdinalIgnoreCase);
-                        var isWorkspaceActive = string.Equals(
-                                Model.NavigationShell.ActiveModuleKey,
-                                Salzee.ViewModels.NavigationModuleKeys.OtherLinks,
-                                StringComparison.OrdinalIgnoreCase)
-                            || (string.Equals(ViewContext.RouteData.Values["controller"]?.ToString(), "Home", StringComparison.OrdinalIgnoreCase)
-                                && string.Equals(ViewContext.RouteData.Values["action"]?.ToString(), "Workspace", StringComparison.OrdinalIgnoreCase));
-                    }
+                <nav class="pms-topbar-modules pms-topbar-modules--secondary" aria-label="Main modules">
                     @foreach (var moduleKey in topNavOrder)
                     {
                         if (!modulesByKey.TryGetValue(moduleKey, out var module))
@@ -33,7 +43,8 @@
                             continue;
                         }
 
-                        var isActive = string.Equals(module.Key, Model.NavigationShell.ActiveModuleKey, StringComparison.OrdinalIgnoreCase);
+                        var isActive = string.Equals(module.Key, Model.NavigationShell!.ActiveModuleKey, StringComparison.OrdinalIgnoreCase)
+                            && !isTransfersActive;
                         <a class="pms-topbar-module-link@(isActive ? " active" : "")"
                            asp-controller="Navigation"
                            asp-action="SelectModule"
@@ -42,6 +53,12 @@
                             @module.Label
                         </a>
                     }
+                    <a class="pms-topbar-module-link@(isTransfersActive ? " active" : "")"
+                       asp-controller="Transfer"
+                       asp-action="Index"
+                       aria-current="@(isTransfersActive ? "page" : null)">
+                        Transfers
+                    </a>
                     <a class="pms-topbar-module-link@(isWorkspaceActive ? " active" : "")"
                        asp-controller="Home"
                        asp-action="Workspace"
@@ -50,16 +67,6 @@
                     </a>
                 </nav>
             }
-            else
-            {
-                <div class="pms-topbar-modules-spacer" aria-hidden="true"></div>
-            }
-            <a class="pms-topbar-link pms-topbar-logout" asp-controller="Account" asp-action="Logout">
-                <i class="bi bi-box-arrow-right" aria-hidden="true"></i>
-                <span>Logout</span>
-            </a>
-        </div>
-        <div class="pms-topbar-row pms-topbar-row--account">
             <nav class="pms-topbar-nav" aria-label="Account">
                 <span class="pms-topbar-item">
                     <i class="bi bi-person-circle" aria-hidden="true"></i>

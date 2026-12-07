@@ -14,44 +14,7 @@
             <h5 class="pms-grid-title pms-registration-page-heading mb-0">Registrations</h5>
             <span class="badge rounded-pill pms-record-badge">@registrationCount record@(registrationCount == 1 ? "" : "s")</span>
         </div>
-        <div class="d-flex flex-wrap gap-2">
-            @if (canEdit)
-            {
-                <button type="button"
-                        id="btnEditRegistration"
-                        class="btn btn-outline-primary btn-sm"
-                        disabled
-                        title="Select a registration first">
-                    <i class="bi bi-pencil-square me-1" aria-hidden="true"></i>Edit
-                </button>
-            }
-            @if (showDelete)
-            {
-                <button type="button"
-                        id="btnDeleteRegistration"
-                        class="btn btn-outline-danger btn-sm"
-                        disabled
-                        title="Select a registration first">
-                    <i class="bi bi-trash me-1" aria-hidden="true"></i>Delete
-                </button>
-            }
-        </div>
     </div>
-
-    @if (TempData["Success"] != null)
-    {
-        <div class="alert alert-success alert-dismissible fade show py-2 small" role="alert">
-            @TempData["Success"]
-            <button type="button" class="btn-close btn-sm" data-bs-dismiss="alert" aria-label="Close"></button>
-        </div>
-    }
-    @if (TempData["Error"] != null)
-    {
-        <div class="alert alert-danger alert-dismissible fade show py-2 small" role="alert">
-            @TempData["Error"]
-            <button type="button" class="btn-close btn-sm" data-bs-dismiss="alert" aria-label="Close"></button>
-        </div>
-    }
 
     <div class="row g-2 mb-2 pms-registration-summary-cards">
         <div class="col-6 col-md-3">
@@ -115,19 +78,35 @@
                 </div>
             </div>
         </div>
-        <div class="row g-2 mt-2 pms-registration-search-actions-row">
-            <div class="col-12 @(ViewBag.CanCreate == true ? "col-md-6" : "col-md-12")">
-                <button type="submit" class="btn btn-sm pms-registration-action-btn pms-registration-action-btn--search">
-                    <i class="bi bi-search me-1" aria-hidden="true"></i>Search
-                </button>
-            </div>
+        <div class="d-flex flex-wrap gap-2 mt-2 align-items-center pms-registration-search-actions-row">
+            <button type="submit" class="btn btn-sm pms-registration-action-btn pms-registration-action-btn--search">
+                <i class="bi bi-search me-1" aria-hidden="true"></i>Search
+            </button>
             @if (ViewBag.CanCreate == true)
             {
-                <div class="col-12 col-md-6">
-                    <a asp-action="Create" class="btn btn-sm pms-registration-action-btn pms-registration-action-btn--create">
-                        <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New Registration
-                    </a>
-                </div>
+                <a asp-action="Create" class="btn btn-sm pms-registration-action-btn pms-registration-action-btn--create">
+                    <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New Registration
+                </a>
+            }
+            @if (canEdit)
+            {
+                <button type="button"
+                        id="btnEditRegistration"
+                        class="btn btn-sm pms-registration-toolbar-btn pms-registration-toolbar-btn--edit"
+                        disabled
+                        title="Select a registration first">
+                    <i class="bi bi-pencil-square me-1" aria-hidden="true"></i>Edit
+                </button>
+            }
+            @if (showDelete)
+            {
+                <button type="button"
+                        id="btnDeleteRegistration"
+                        class="btn btn-sm pms-registration-toolbar-btn pms-registration-toolbar-btn--delete"
+                        disabled
+                        title="Select a registration first">
+                    <i class="bi bi-trash me-1" aria-hidden="true"></i>Delete
+                </button>
             }
         </div>
     </div>
@@ -268,23 +247,33 @@
         height: var(--pms-listing-control-h, 36px);
     }
 
+    .pms-registration-search-actions-row {
+        justify-content: flex-start;
+        align-items: center;
+    }
+
     .pms-registration-search-actions-row .pms-registration-action-btn {
         display: inline-flex !important;
         align-items: center;
         justify-content: center;
-        width: 100% !important;
+        width: auto !important;
+        min-width: 7.5rem;
+        max-width: 10.5rem;
         border-radius: 0 !important;
         font-weight: 600;
         min-height: var(--pms-listing-control-h, 36px);
         height: var(--pms-listing-control-h, 36px);
-        padding: 0.35rem 0.5rem !important;
+        padding: 0.35rem 0.75rem !important;
         border: 1px solid transparent;
         white-space: nowrap;
         box-sizing: border-box;
         text-decoration: none;
+        flex: 0 0 auto;
     }
 
     .pms-registration-action-btn--search {
+        min-width: 6.5rem;
+        max-width: 7.5rem;
         background-color: #a8dadc !important;
         border-color: #8fc9cc !important;
         color: #1d3557 !important;
@@ -298,6 +287,8 @@
     }
 
     .pms-registration-action-btn--create {
+        min-width: 9.5rem;
+        max-width: 10.5rem;
         background-color: #457b9d !important;
         border-color: #3a6a88 !important;
         color: #fff !important;
@@ -308,6 +299,53 @@
         background-color: #3a6a88 !important;
         border-color: #315c76 !important;
         color: #fff !important;
+    }
+
+    .pms-registration-toolbar-actions {
+        align-items: center;
+    }
+
+    .pms-registration-toolbar-btn {
+        display: inline-flex !important;
+        align-items: center;
+        justify-content: center;
+        width: 6.25rem;
+        min-width: 6.25rem;
+        border-radius: 0 !important;
+        font-weight: 600;
+        min-height: 2rem;
+        padding: 0.3rem 0.65rem !important;
+        border: 1px solid transparent;
+        color: #fff !important;
+    }
+
+    .pms-registration-toolbar-btn--edit {
+        background-color: #2563eb !important;
+        border-color: #1d4ed8 !important;
+    }
+
+    .pms-registration-toolbar-btn--edit:hover:not(:disabled),
+    .pms-registration-toolbar-btn--edit:focus:not(:disabled) {
+        background-color: #1d4ed8 !important;
+        border-color: #1e40af !important;
+        color: #fff !important;
+    }
+
+    .pms-registration-toolbar-btn--delete {
+        background-color: #dc2626 !important;
+        border-color: #b91c1c !important;
+    }
+
+    .pms-registration-toolbar-btn--delete:hover:not(:disabled),
+    .pms-registration-toolbar-btn--delete:focus:not(:disabled) {
+        background-color: #b91c1c !important;
+        border-color: #991b1b !important;
+        color: #fff !important;
+    }
+
+    .pms-registration-toolbar-btn:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
     }
 
     .pms-listing-scope .pms-registration-listing .table.pms-enterprise-table thead th,

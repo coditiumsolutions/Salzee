@@ -1072,9 +1072,71 @@
 }
 
 .pms-registration-create .pms-registration-4col-form .pms-registration-4col-row > .col-lg-2 .form-label,
-.pms-registration-create .pms-registration-4col-form .pms-registration-4col-row > .col-lg-2 .pms-registration-4col-label {
+.pms-registration-create .pms-registration-4col-form .pms-registration-4col-row > .col-lg-2 .pms-registration-4col-label,
+.pms-registration-create .pms-registration-4col-form .pms-registration-4col-row > .col-md-2 .form-label,
+.pms-registration-create .pms-registration-4col-form .pms-registration-4col-row > .col-md-2 .pms-registration-4col-label {
+    color: #000000 !important;
+    font-weight: 600 !important;
+}
+
+/* Registration Create page: black titles, blue fields, rectangle controls */
+.pms-registration-create-page .pms-registration-create-title,
+.pms-registration-create-page .pms-registration-create .card-header h6,
+.pms-registration-create-page .pms-registration-create .pms-mp-header-bar h6,
+.pms-registration-create.pms-mp-header .form-label,
+.pms-registration-create.pms-mp-header .form-label.small,
+.pms-registration-create.pms-mp-header label.form-label,
+.pms-registration-create.pms-mp-header .form-label.fw-semibold,
+.pms-registration-create.pms-mp-header label.fw-semibold {
+    color: #000000 !important;
+}
+
+.pms-registration-create.pms-mp-header .form-label i,
+.pms-registration-create.pms-mp-header .card-header h6 i {
+    color: #000000 !important;
+}
+
+.pms-registration-create.pms-mp-header .form-control,
+.pms-registration-create.pms-mp-header .form-select,
+.pms-registration-create.pms-mp-header .form-control-sm,
+.pms-registration-create.pms-mp-header .form-select-sm,
+.pms-registration-create .form-control,
+.pms-registration-create .form-select {
     color: #2563eb !important;
-    font-weight: 400 !important;
+    border-radius: 0 !important;
+}
+
+.pms-registration-create.pms-mp-header .form-control::placeholder,
+.pms-registration-create.pms-mp-header .form-control-sm::placeholder,
+.pms-registration-create .form-control::placeholder {
+    color: #60a5fa !important;
+}
+
+.pms-registration-create.pms-mp-header .form-select option,
+.pms-registration-create .form-select option {
+    color: #2563eb !important;
+}
+
+.pms-registration-create-page .pms-registration-create-link,
+.pms-registration-create-page a.btn-outline-primary,
+.pms-registration-create-actions a.btn-outline-primary {
+    color: #2563eb !important;
+    border-color: #2563eb !important;
+    background: #fff !important;
+}
+
+.pms-registration-create-page .pms-registration-create-link:hover,
+.pms-registration-create-page a.btn-outline-primary:hover,
+.pms-registration-create-actions a.btn-outline-primary:hover {
+    color: #1d4ed8 !important;
+    border-color: #1d4ed8 !important;
+    background: #eff6ff !important;
+}
+
+.pms-registration-create-page .btn,
+.pms-registration-create-actions .btn,
+.pms-registration-create .btn {
+    border-radius: 0 !important;
 }
 
 .pms-customer-create .form-label {
@@ -1221,7 +1283,7 @@
     font-weight: 600;
     padding: 0.25rem 1rem;
     min-height: 30px;
-    border-radius: 8px;
+    border-radius: 0;
     min-width: 80px;
 }
 
