@@ -51,7 +51,7 @@
                         <tr>
                             <th>Plan Name</th>
                             <th class="text-end">Total (PKR)</th>
-                            <th>Curr.</th>
+                            <th>Size</th>
                             <th>Duration</th>
                             <th>Freq.</th>
                             <th>Sched.</th>
@@ -78,8 +78,8 @@
                                 <td class="text-end fw-semibold" data-label="Total (PKR)">
                                     @plan.TotalAmount.ToString("N0", EnUs)
                                 </td>
-                                <td data-label="Curr.">
-                                    <span class="pms-pill pms-pill--neutral text-uppercase">@(string.IsNullOrWhiteSpace(plan.Currency) ? "—" : plan.Currency)</span>
+                                <td data-label="Size">
+                                    @(string.IsNullOrWhiteSpace(plan.RegisteredSize) ? "—" : plan.RegisteredSize)
                                 </td>
                                 <td data-label="Duration">
                                     @(plan.DurationMonths.HasValue
@@ -94,16 +94,20 @@
                                 </td>
                                 @if (canDeletePlans)
                                 {
-                                    var hasChildRecords = (plan.PaymentSchedules?.Count ?? 0) > 0 || (plan.Customers?.Count ?? 0) > 0;
-                                    <td class="text-center" data-label="Delete">
-                                        @if (!hasChildRecords)
-                                        {
-                                            <form asp-action="DeletePaymentPlan" method="post" class="d-inline" onsubmit="return confirm('Delete this payment plan?');">
-                                                @Html.AntiForgeryToken()
-                                                <input type="hidden" name="planId" value="@plan.PlanID" />
-                                                <button type="submit" class="btn btn-sm btn-outline-danger pms-plan-delete">Delete</button>
-                                            </form>
-                                        }
+                                    var scheduleCount = plan.PaymentSchedules?.Count ?? 0;
+                                    var receivedPaymentCount = plan.PaymentSchedules?
+                                        .Sum(s => s.Payments?.Count ?? 0) ?? 0;
+                                    var hasChildPayments = scheduleCount > 0 || receivedPaymentCount > 0;
+                                    <td class="text-center" data-label="Delete" onclick="event.stopPropagation();">
+                                        <form asp-action="DeletePaymentPlan"
+                                              method="post"
+                                              class="d-inline pms-plan-delete-form"
+                                              data-plan-name="@plan.PlanName"
+                                              data-has-children="@hasChildPayments.ToString().ToLowerInvariant()">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="planId" value="@plan.PlanID" />
+                                            <button type="submit" class="btn btn-sm btn-outline-danger pms-plan-delete">Delete</button>
+                                        </form>
                                     </td>
                                 }
                             </tr>
@@ -320,13 +324,28 @@
             });
 
             $('#plansTable tbody').on('dblclick', 'tr.pms-plan-row', function (e) {
-                if ($(e.target).closest('a,button').length) {
+                if ($(e.target).closest('a,button,form').length) {
                     return;
                 }
                 var url = $(this).data('open-url');
                 if (url) {
                     window.location.href = url;
                 }
+            });
+
+            $('#plansTable').on('submit', 'form.pms-plan-delete-form', function (e) {
+                var planName = $(this).data('plan-name') || 'this payment plan';
+                var hasChildren = String($(this).data('has-children')).toLowerCase() === 'true';
+                if (hasChildren) {
+                    e.preventDefault();
+                    alert('Cannot delete Payment Plan "' + planName + '". Please delete its child payments first, then delete the parent plan.');
+                    return false;
+                }
+                if (!confirm('Delete Payment Plan "' + planName + '"? This cannot be undone.')) {
+                    e.preventDefault();
+                    return false;
+                }
+                return true;
             });
         });
     </script>

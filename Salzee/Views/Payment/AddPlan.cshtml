@@ -180,7 +180,16 @@
                                     <label asp-for="PaymentTitle" class="form-label pms-registration-4col-label">Payment Title *</label>
                                 </div>
                                 <div class="col-12 col-lg-4">
-                                    <input asp-for="PaymentTitle" class="form-control form-control-sm" type="text" required placeholder="e.g., Monthly Installment" />
+                                    <select asp-for="PaymentTitle" class="form-select form-select-sm" required>
+                                        <option value="">Select Payment Title</option>
+                                        @{
+                                            var paymentHeads = ViewBag.PaymentHeads as IEnumerable<string> ?? Enumerable.Empty<string>();
+                                        }
+                                        @foreach (var paymentHead in paymentHeads)
+                                        {
+                                            <option value="@paymentHead">@paymentHead</option>
+                                        }
+                                    </select>
                                     <span asp-validation-for="PaymentTitle" class="text-danger"></span>
                                 </div>
                                 <div class="col-12 col-lg-2">
@@ -320,7 +329,7 @@
                                             <form asp-action="DeletePaymentSchedule"
                                                   method="post"
                                                   class="d-inline"
-                                                  onsubmit="return confirm('Delete this installment (@(s.PaymentDescription) #@(s.InstallmentNo))?');">
+                                                  onsubmit="return confirm('Delete this schedule (@(s.PaymentDescription)@(s.InstallmentNo.HasValue ? $" #{s.InstallmentNo}" : ""))?');">
                                                 @Html.AntiForgeryToken()
                                                 <input type="hidden" name="scheduleId" value="@s.ScheduleID" />
                                                 <input type="hidden" name="planId" value="@Model.PlanID" />
@@ -484,6 +493,18 @@
         height: 28px;
         padding-top: 0.15rem;
         padding-bottom: 0.15rem;
+    }
+
+    .pms-create-payment-plan .pms-cpp-form .form-select,
+    .pms-create-payment-plan .pms-cpp-form .form-select-sm {
+        appearance: none;
+        -webkit-appearance: none;
+        -moz-appearance: none;
+        background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%231d4ed8' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e") !important;
+        background-repeat: no-repeat !important;
+        background-position: right 0.55rem center !important;
+        background-size: 12px 10px !important;
+        padding-right: 1.75rem !important;
     }
 
     .pms-create-payment-plan .pms-cpp-form .form-control:focus,

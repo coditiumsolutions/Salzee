@@ -227,10 +227,13 @@
                         <div class="col-12 col-lg-4">
                             <select id="scheduleFrequency" class="form-select form-select-sm" required>
                                 <option value="">Select Frequency</option>
-                                <option value="Monthly">Monthly</option>
-                                <option value="Quarterly">Quarterly</option>
-                                <option value="Half Yearly">Half Yearly</option>
-                                <option value="Yearly">Yearly</option>
+                                @{
+                                    var paymentFrequencies = ViewBag.PaymentFrequencies as IEnumerable<string> ?? Enumerable.Empty<string>();
+                                }
+                                @foreach (var paymentFrequency in paymentFrequencies)
+                                {
+                                    <option value="@paymentFrequency">@paymentFrequency</option>
+                                }
                             </select>
                         </div>
                         <div class="col-12 col-lg-2">

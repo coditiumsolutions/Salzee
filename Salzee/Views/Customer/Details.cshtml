@@ -515,16 +515,36 @@
                             This customer does not have a property allotted yet. You can start the allotment process below.
                         </div>
 
-                        @if (Model.PaymentPlan == null || string.IsNullOrEmpty(Model.PaymentPlan.ProjectID) || string.IsNullOrEmpty(Model.RegisteredSize))
+                        @{
+                            var allotmentProjectId = !string.IsNullOrWhiteSpace(Model.ProjectID)
+                                ? Model.ProjectID
+                                : Model.PaymentPlan?.ProjectID;
+                            var allotmentSubProject = !string.IsNullOrWhiteSpace(Model.SubProject)
+                                ? Model.SubProject
+                                : Model.PaymentPlan?.SubProject;
+                            var canCreateAllotment = Model.PaymentPlan != null
+                                && !string.IsNullOrWhiteSpace(allotmentProjectId)
+                                && !string.IsNullOrWhiteSpace(allotmentSubProject)
+                                && !string.IsNullOrWhiteSpace(Model.RegisteredSize);
+                        }
+                        @if (!canCreateAllotment)
                         {
                             <div class="alert alert-warning">
                                 <i class="fas fa-exclamation-triangle me-2"></i>
                                 <strong>Cannot Create Allotment:</strong>
-                                @if (Model.PaymentPlan == null || string.IsNullOrEmpty(Model.PaymentPlan.ProjectID))
+                                @if (Model.PaymentPlan == null)
                                 {
-                                    <p>Customer must have a Payment Plan with an assigned Project.</p>
+                                    <p>Customer must have a Payment Plan assigned.</p>
                                 }
-                                @if (string.IsNullOrEmpty(Model.RegisteredSize))
+                                else if (string.IsNullOrWhiteSpace(allotmentProjectId))
+                                {
+                                    <p>Customer must have a Project assigned (on the customer or their Payment Plan).</p>
+                                }
+                                @if (string.IsNullOrWhiteSpace(allotmentSubProject))
+                                {
+                                    <p>Customer must have a SubProject assigned.</p>
+                                }
+                                @if (string.IsNullOrWhiteSpace(Model.RegisteredSize))
                                 {
                                     <p>Customer must have a Registered Size set.</p>
                                 }
@@ -542,19 +562,20 @@
                                     class="btn btn-primary btn-sm ms-2"
                                     id="allotPlotToCustomerBtn"
                                     data-customer-id="@Model.CustomerID"
-                                    data-project-id="@(string.IsNullOrWhiteSpace(Model.ProjectID) ? Model.PaymentPlan?.ProjectID : Model.ProjectID)"
+                                    data-project-id="@allotmentProjectId"
+                                    data-sub-project="@allotmentSubProject"
                                     data-registered-size="@Model.RegisteredSize">
                                 <i class="fas fa-building me-1"></i>Allot Plot to Customer
                             </button>
                             <div class="modal fade" id="allotPlotToCustomerModal" tabindex="-1" aria-labelledby="allotPlotToCustomerTitle" aria-hidden="true">
-                                <div class="modal-dialog modal-lg modal-dialog-scrollable">
+                                <div class="modal-dialog modal-lg modal-dialog-scrollable allot-plot-modal-dialog">
                                     <div class="modal-content">
                                         <div class="modal-header">
                                             <h5 class="modal-title" id="allotPlotToCustomerTitle">Allot Plot to Customer</h5>
                                             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                                         </div>
                                         <div class="modal-body">
-                                            <p class="mb-3" id="allotPlotMatchNote">Plots matching this customer's project and size.</p>
+                                            <p class="mb-3" id="allotPlotMatchNote">Plots matching this customer's project, SubProject, and size.</p>
                                             <div id="allotPlotListStatus" class="text-muted">Loading plots...</div>
                                             <div class="list-group" id="allotPlotList"></div>
                                         </div>
@@ -1333,6 +1354,22 @@
             margin-right: 0.25rem !important;
         }
     }
+
+    /* Keep allotment popup clear of top banner and bottom edge */
+    #allotPlotToCustomerModal .allot-plot-modal-dialog {
+        margin-top: calc(var(--pms-topbar-height, 92px) + 1.5rem);
+        margin-bottom: 1.5rem;
+        max-height: calc(100vh - var(--pms-topbar-height, 92px) - 3rem);
+    }
+
+    #allotPlotToCustomerModal .allot-plot-modal-dialog .modal-content {
+        max-height: calc(100vh - var(--pms-topbar-height, 92px) - 3rem);
+    }
+
+    #allotPlotToCustomerModal .allot-plot-modal-dialog .modal-body {
+        max-height: calc(100vh - var(--pms-topbar-height, 92px) - 9rem);
+        overflow-y: auto;
+    }
 </style>
 
 @section Scripts {
@@ -1412,6 +1449,7 @@
                 data: {
                     customerID: $button.attr('data-customer-id'),
                     projectID: $button.attr('data-project-id'),
+                    subProject: $button.attr('data-sub-project'),
                     registeredSize: $button.attr('data-registered-size'),
                     projectAndSizeOnly: true
                 },
@@ -1422,17 +1460,20 @@
                     }
                     var note = 'Vacant plots matching';
                     if (response.projectName) note += ' project ' + response.projectName;
-                    if (response.registeredSize) note += ' and size ' + response.registeredSize;
+                    if (response.subProject) note += ', SubProject ' + response.subProject;
+                    if (response.registeredSize) note += ', size ' + response.registeredSize;
                     $('#allotPlotMatchNote').text(note + '. Select a plot to allot it to this customer.');
                     var plots = response.properties || [];
                     if (!plots.length) {
-                        $status.text('No vacant plots match this customer\'s project and size.');
+                        $status.text('No vacant plots match this customer\'s project, SubProject, and size.');
                         return;
                     }
                     $status.addClass('d-none').text('');
                     $.each(plots, function (_, plot) {
                         var label = 'Plot ' + (plot.plotNo || 'N/A');
-                        if (plot.block) label += ' · Block ' + plot.block;
+                        if (plot.block) label += ' · Tower ' + plot.block;
+                        if (plot.floor) label += ' · Floor ' + plot.floor;
+                        if (plot.subProject) label += ' · ' + plot.subProject;
                         if (plot.size) label += ' · Size ' + plot.size;
                         if (plot.street && String(plot.street).trim() && String(plot.street).trim() !== '-') label += ' · ' + plot.street;
                         var row = $('<div class="list-group-item d-flex justify-content-between align-items-center gap-2"></div>');

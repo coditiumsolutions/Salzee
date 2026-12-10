@@ -39,6 +39,7 @@ namespace Salzee.Services
             await SeedPossessionConfiguration();
 
             await SeedEnforce2FAConfiguration();
+            await SeedPaymentFrequencyConfiguration();
 
             // Seed Users category in Configuration (Departments, Designations)
             await SeedUsersConfiguration();
@@ -246,6 +247,22 @@ namespace Salzee.Services
                     Category = "Security",
                     ConfigValue = "false",
                     Description = "When true, all users must complete Google Authenticator (TOTP) after password. When false, only users with TwoFactorEnabled are prompted.",
+                    CreatedAt = DateTime.Now
+                });
+                await _context.SaveChangesAsync();
+            }
+        }
+
+        private async Task SeedPaymentFrequencyConfiguration()
+        {
+            if (!await _context.Configurations.AnyAsync(c => c.ConfigKey == "PaymentFrequency"))
+            {
+                _context.Configurations.Add(new Configuration
+                {
+                    ConfigKey = "PaymentFrequency",
+                    Category = "Payment",
+                    ConfigValue = "Monthly,Quarterly,Half Yearly,Yearly,One Time",
+                    Description = "Payment plan schedule frequencies (comma-separated)",
                     CreatedAt = DateTime.Now
                 });
                 await _context.SaveChangesAsync();

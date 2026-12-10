@@ -542,6 +542,39 @@ namespace Salzee.Controllers
         {
             ViewBag.Dealers = _context.Dealers.Where(d => d.Status == "Active").OrderBy(d => d.DealershipName).ToList();
             ViewBag.Projects = _context.Projects.OrderBy(p => p.ProjectName).ToList();
+            var inventoryPath = GetInventorySamplePath();
+            if (!string.IsNullOrEmpty(inventoryPath))
+            {
+                var inventoryRows = ParseExcelFileFromPath(inventoryPath);
+                ViewBag.InventoryPreview = inventoryRows;
+                ViewBag.InventoryFileName = Path.GetFileName(inventoryPath);
+
+                // Prefer the project whose SubProject mappings best match the inventory file.
+                var fileSubs = inventoryRows
+                    .Select(r => (r.SubProject ?? string.Empty).Trim())
+                    .Where(s => !string.IsNullOrWhiteSpace(s))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                if (fileSubs.Count > 0)
+                {
+                    var allMappings = _context.ProjectSubProjects
+                        .AsNoTracking()
+                        .Select(s => new { s.ProjectID, s.SubProjectName })
+                        .ToList();
+                    var bestMatch = allMappings
+                        .GroupBy(s => s.ProjectID)
+                        .Select(g => new
+                        {
+                            ProjectID = g.Key,
+                            MatchCount = g.Count(x => fileSubs.Contains((x.SubProjectName ?? string.Empty).Trim(), StringComparer.OrdinalIgnoreCase))
+                        })
+                        .Where(x => x.MatchCount > 0)
+                        .OrderByDescending(x => x.MatchCount)
+                        .FirstOrDefault();
+                    if (bestMatch != null)
+                        ViewBag.SelectedProjectID = bestMatch.ProjectID;
+                }
+            }
             return View();
         }
 
@@ -549,6 +582,14 @@ namespace Salzee.Controllers
         {
             try
             {
+                var inventoryPath = GetInventorySamplePath();
+                if (!string.IsNullOrEmpty(inventoryPath))
+                {
+                    var inventoryBytes = System.IO.File.ReadAllBytes(inventoryPath);
+                    return File(inventoryBytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        Path.GetFileName(inventoryPath));
+                }
+
                 // Look for the file in wwwroot/samples (standard location for static files)
                 // This ensures the file is included when publishing
                 var filePath = Path.Combine(_environment.WebRootPath, "samples", "property.xlsx");
@@ -594,16 +635,43 @@ namespace Salzee.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> ImportPreview(IFormFile file, int dealerId, string projectId)
+        public async Task<IActionResult> ImportPreview(IFormFile file, int dealerId, string projectId, bool useInventorySample = false)
         {
             ViewBag.SelectedDealerID = dealerId;
             ViewBag.SelectedProjectID = projectId;
 
+            if (useInventorySample)
+            {
+                var inventoryPath = GetInventorySamplePath();
+                if (string.IsNullOrEmpty(inventoryPath))
+                {
+                    TempData["Error"] = "Inventory sample file not found.";
+                    ViewBag.Dealers = _context.Dealers.Where(d => d.Status == "Active").OrderBy(d => d.DealershipName).ToList();
+                    ViewBag.Projects = _context.Projects.OrderBy(p => p.ProjectName).ToList();
+                    return View("Import");
+                }
+
+                // Wrap sample bytes as an in-memory upload so the rest of the pipeline stays unchanged.
+                var sampleBytes = await System.IO.File.ReadAllBytesAsync(inventoryPath);
+                file = new FormFile(new MemoryStream(sampleBytes), 0, sampleBytes.Length,
+                    "file", Path.GetFileName(inventoryPath))
+                {
+                    Headers = new HeaderDictionary(),
+                    ContentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                };
+            }
+
             if (file == null || file.Length == 0)
             {
-                TempData["Error"] = "Please select a file to upload.";
+                TempData["Error"] = "Please select a file to upload, or use the inventory sample below.";
                 ViewBag.Dealers = _context.Dealers.Where(d => d.Status == "Active").OrderBy(d => d.DealershipName).ToList();
                 ViewBag.Projects = _context.Projects.OrderBy(p => p.ProjectName).ToList();
+                var inventoryPath = GetInventorySamplePath();
+                if (!string.IsNullOrEmpty(inventoryPath))
+                {
+                    ViewBag.InventoryPreview = ParseExcelFileFromPath(inventoryPath);
+                    ViewBag.InventoryFileName = Path.GetFileName(inventoryPath);
+                }
                 return View("Import");
             }
 
@@ -669,8 +737,25 @@ namespace Salzee.Controllers
                     return RedirectToAction(nameof(Import));
                 }
 
-                // Hard gate: validate that every subproject in file exists in ProjectSubProjects
-                // and also has a prefix set, before allowing preview/import.
+                var distinctFileSubProjects = properties
+                    .Select(p => (p.SubProject ?? string.Empty).Trim())
+                    .Where(s => !string.IsNullOrWhiteSpace(s))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .OrderBy(s => s)
+                    .ToList();
+
+                // Ensure file SubProjects exist on the selected project (create/fill prefix if needed).
+                var ensured = await EnsureProjectSubProjectsAsync(projectId, distinctFileSubProjects);
+                if (ensured.Added.Count > 0 || ensured.PrefixUpdated.Count > 0)
+                {
+                    var parts = new List<string>();
+                    if (ensured.Added.Count > 0)
+                        parts.Add($"added {ensured.Added.Count}: {string.Join(", ", ensured.Added)}");
+                    if (ensured.PrefixUpdated.Count > 0)
+                        parts.Add($"set prefix for {ensured.PrefixUpdated.Count}: {string.Join(", ", ensured.PrefixUpdated)}");
+                    TempData["Info"] = $"SubProject mappings updated for project {project.ProjectName}: {string.Join("; ", parts)}.";
+                }
+
                 var subProjectMappings = await _context.ProjectSubProjects
                     .AsNoTracking()
                     .Where(s => s.ProjectID == projectId)
@@ -681,13 +766,6 @@ namespace Salzee.Controllers
                     .Where(m => !string.IsNullOrWhiteSpace(m.SubProjectName))
                     .GroupBy(m => m.SubProjectName.Trim(), StringComparer.OrdinalIgnoreCase)
                     .ToDictionary(g => g.Key, g => g.First().Prefix, StringComparer.OrdinalIgnoreCase);
-
-                var distinctFileSubProjects = properties
-                    .Select(p => (p.SubProject ?? string.Empty).Trim())
-                    .Where(s => !string.IsNullOrWhiteSpace(s))
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .OrderBy(s => s)
-                    .ToList();
 
                 var missingSubProjects = distinctFileSubProjects
                     .Where(sp => !mappingByName.ContainsKey(sp))
@@ -703,11 +781,24 @@ namespace Salzee.Controllers
 
                 if (missingSubProjects.Count > 0 || missingPrefix.Count > 0)
                 {
-                    TempData["Error"] = "Import blocked: some SubProjects in the file are missing (or missing prefix) in the selected Project's SubProject mappings.";
+                    var configured = mappingByName.Keys.OrderBy(k => k).ToList();
+                    TempData["Error"] =
+                        $"Import blocked for project '{project.ProjectName}': SubProject names in Excel column A must match this project's mappings. " +
+                        $"File has [{string.Join(", ", distinctFileSubProjects)}]. " +
+                        $"Project has [{(configured.Count == 0 ? "none" : string.Join(", ", configured))}].";
                     ViewBag.Dealers = _context.Dealers.Where(d => d.Status == "Active").OrderBy(d => d.DealershipName).ToList();
                     ViewBag.Projects = _context.Projects.OrderBy(p => p.ProjectName).ToList();
+                    ViewBag.SelectedProjectID = projectId;
+                    ViewBag.SelectedDealerID = dealerId;
                     ViewBag.MissingSubProjects = missingSubProjects;
                     ViewBag.SubProjectsMissingPrefix = missingPrefix;
+                    ViewBag.ConfiguredSubProjects = configured;
+                    var inventoryPath = GetInventorySamplePath();
+                    if (!string.IsNullOrEmpty(inventoryPath))
+                    {
+                        ViewBag.InventoryPreview = ParseExcelFileFromPath(inventoryPath);
+                        ViewBag.InventoryFileName = Path.GetFileName(inventoryPath);
+                    }
                     return View("Import");
                 }
 
@@ -991,39 +1082,158 @@ namespace Salzee.Controllers
             return columns;
         }
 
+        private string? GetInventorySamplePath()
+        {
+            var candidates = new[]
+            {
+                Path.Combine(_environment.WebRootPath, "samples", "Salzee_Inventory_Converted.xlsx"),
+                Path.Combine(_environment.ContentRootPath, "wwwroot", "samples", "Salzee_Inventory_Converted.xlsx"),
+                Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "samples", "Salzee_Inventory_Converted.xlsx")
+            };
+
+            return candidates.FirstOrDefault(System.IO.File.Exists);
+        }
+
+        private sealed class SubProjectEnsureResult
+        {
+            public List<string> Added { get; } = new();
+            public List<string> PrefixUpdated { get; } = new();
+        }
+
+        /// <summary>
+        /// Creates missing ProjectSubProjects rows (with generated prefixes) and fills blank prefixes
+        /// so Excel imports are not blocked when column A has valid SubProject names.
+        /// </summary>
+        private async Task<SubProjectEnsureResult> EnsureProjectSubProjectsAsync(string projectId, IReadOnlyList<string> subProjectNames)
+        {
+            var result = new SubProjectEnsureResult();
+            if (string.IsNullOrWhiteSpace(projectId) || subProjectNames.Count == 0)
+                return result;
+
+            var existing = await _context.ProjectSubProjects
+                .Where(s => s.ProjectID == projectId)
+                .ToListAsync();
+
+            var usedPrefixes = new HashSet<string>(
+                existing.Where(e => !string.IsNullOrWhiteSpace(e.Prefix)).Select(e => e.Prefix.Trim()),
+                StringComparer.OrdinalIgnoreCase);
+
+            foreach (var name in subProjectNames)
+            {
+                var trimmed = name.Trim();
+                if (string.IsNullOrWhiteSpace(trimmed))
+                    continue;
+
+                var match = existing.FirstOrDefault(e =>
+                    string.Equals(e.SubProjectName.Trim(), trimmed, StringComparison.OrdinalIgnoreCase));
+
+                if (match == null)
+                {
+                    var prefix = GenerateUniqueSubProjectPrefix(trimmed, usedPrefixes);
+                    usedPrefixes.Add(prefix);
+                    var row = new ProjectSubProject
+                    {
+                        Id = GenerateID(),
+                        ProjectID = projectId,
+                        SubProjectName = trimmed.Length > 150 ? trimmed[..150] : trimmed,
+                        Prefix = prefix,
+                        CreatedAt = DateTime.Now
+                    };
+                    _context.ProjectSubProjects.Add(row);
+                    existing.Add(row);
+                    result.Added.Add(trimmed);
+                }
+                else if (string.IsNullOrWhiteSpace(match.Prefix))
+                {
+                    var prefix = GenerateUniqueSubProjectPrefix(trimmed, usedPrefixes);
+                    usedPrefixes.Add(prefix);
+                    match.Prefix = prefix;
+                    result.PrefixUpdated.Add(trimmed);
+                }
+            }
+
+            if (result.Added.Count > 0 || result.PrefixUpdated.Count > 0)
+                await _context.SaveChangesAsync();
+
+            return result;
+        }
+
+        private static string GenerateUniqueSubProjectPrefix(string subProjectName, HashSet<string> usedPrefixes)
+        {
+            var words = subProjectName
+                .Split(new[] { ' ', '/', '-', '&', ',', '_' }, StringSplitOptions.RemoveEmptyEntries)
+                .Where(w => w.Length > 0)
+                .ToList();
+
+            string candidate;
+            if (words.Count >= 3)
+                candidate = string.Concat(words.Take(3).Select(w => char.ToUpperInvariant(w[0])));
+            else if (words.Count == 2)
+                candidate = (words[0][0].ToString() + words[1][0] + (words[1].Length > 1 ? words[1][1] : 'X')).ToUpperInvariant();
+            else
+            {
+                var letters = new string(subProjectName.Where(char.IsLetterOrDigit).Take(3).ToArray()).ToUpperInvariant();
+                candidate = string.IsNullOrWhiteSpace(letters) ? "SP" : letters.PadRight(2, 'X');
+            }
+
+            if (candidate.Length > 7)
+                candidate = candidate[..7];
+
+            if (!usedPrefixes.Contains(candidate))
+                return candidate;
+
+            for (var i = 1; i <= 99; i++)
+            {
+                var suffix = i.ToString();
+                var baseLen = Math.Max(1, 7 - suffix.Length);
+                var withNum = candidate[..Math.Min(candidate.Length, baseLen)] + suffix;
+                if (!usedPrefixes.Contains(withNum))
+                    return withNum;
+            }
+
+            return Guid.NewGuid().ToString("N")[..7].ToUpperInvariant();
+        }
+
+        private List<PropertyImportViewModel> ParseExcelFileFromPath(string filePath)
+        {
+            using var stream = System.IO.File.OpenRead(filePath);
+            return ParseExcelStream(stream);
+        }
+
         private List<PropertyImportViewModel> ParseExcelFile(IFormFile file)
         {
+            using var stream = file.OpenReadStream();
+            return ParseExcelStream(stream);
+        }
+
+        private List<PropertyImportViewModel> ParseExcelStream(Stream stream)
+        {
             var properties = new List<PropertyImportViewModel>();
-            
+
             try
             {
-                using (var stream = file.OpenReadStream())
                 using (var workbook = new XLWorkbook(stream))
                 {
                     var worksheet = workbook.Worksheets.First();
                     var headerValue = GetCellValue(worksheet, 1, 1);
                     var hasProjectColumn = string.Equals(headerValue, "ProjectID", StringComparison.OrdinalIgnoreCase);
                     var startColumn = hasProjectColumn ? 2 : 1;
-                    var hasSubProjectColumn = string.Equals(GetCellValue(worksheet, 1, startColumn), "SubProject", StringComparison.OrdinalIgnoreCase);
-                    // New format requires SubProject as first data column (after optional ProjectID).
+                    // Format: SubProject, Tower, Size, Unit No, Floor, Unit Type, Additional Info, Street
                     var dataStartColumn = startColumn + 1;
-                    // Header names can vary (e.g. "Sub Project", "Tower No", "Size (Gross)").
-                    // We do NOT hard-require specific header text; we map by position (and tolerate extra columns).
-                    var rows = worksheet.RowsUsed().Skip(1); // Skip header row
-                    
+                    var rows = worksheet.RowsUsed().Skip(1);
+
                     int rowNumber = 2;
                     foreach (var row in rows)
                     {
-                        var subProject = GetCellValue(worksheet, row.RowNumber(), startColumn) ?? string.Empty;
-                        var block = GetCellValue(worksheet, row.RowNumber(), dataStartColumn) ?? string.Empty;
-                        var sizeRaw = GetCellValue(worksheet, row.RowNumber(), dataStartColumn + 1) ?? string.Empty;
+                        var subProject = NormalizeImportText(GetCellValue(worksheet, row.RowNumber(), startColumn));
+                        var block = NormalizeImportText(GetCellValue(worksheet, row.RowNumber(), dataStartColumn));
+                        var sizeRaw = NormalizeImportText(GetCellValue(worksheet, row.RowNumber(), dataStartColumn + 1));
                         var size = NormalizeNumericToTwoDecimals(sizeRaw);
-                        var plotNo = GetCellValue(worksheet, row.RowNumber(), dataStartColumn + 2) ?? string.Empty;
-                        var floor = GetCellValue(worksheet, row.RowNumber(), dataStartColumn + 3) ?? string.Empty;
-                        var plotType = GetCellValue(worksheet, row.RowNumber(), dataStartColumn + 4) ?? string.Empty;
-                        // Optional columns (may be missing in some templates).
-                        var additionalInfo = GetCellValue(worksheet, row.RowNumber(), dataStartColumn + 5) ?? string.Empty;
-                        var street = GetCellValue(worksheet, row.RowNumber(), dataStartColumn + 6) ?? string.Empty;
+                        var plotNo = NormalizeImportText(GetCellValue(worksheet, row.RowNumber(), dataStartColumn + 2));
+                        var floor = NormalizeImportText(GetCellValue(worksheet, row.RowNumber(), dataStartColumn + 3));
+                        var plotType = NormalizeImportText(GetCellValue(worksheet, row.RowNumber(), dataStartColumn + 4));
+                        var additionalInfo = NormalizeImportText(GetCellValue(worksheet, row.RowNumber(), dataStartColumn + 5));
+                        var street = NormalizeImportText(GetCellValue(worksheet, row.RowNumber(), dataStartColumn + 6));
 
                         if (string.IsNullOrWhiteSpace(block) &&
                             string.IsNullOrWhiteSpace(size) &&
@@ -1031,12 +1241,19 @@ namespace Salzee.Controllers
                             string.IsNullOrWhiteSpace(floor) &&
                             string.IsNullOrWhiteSpace(plotType) &&
                             string.IsNullOrWhiteSpace(additionalInfo) &&
-                            string.IsNullOrWhiteSpace(street))
+                            string.IsNullOrWhiteSpace(street) &&
+                            string.IsNullOrWhiteSpace(subProject))
                         {
                             rowNumber++;
                             continue;
                         }
-                        
+
+                        // Retail / showroom rows may omit Unit No and Unit Type.
+                        if (string.IsNullOrWhiteSpace(plotNo))
+                            plotNo = string.IsNullOrWhiteSpace(additionalInfo) ? "1" : additionalInfo;
+                        if (string.IsNullOrWhiteSpace(plotType))
+                            plotType = "Standard";
+
                         properties.Add(new PropertyImportViewModel
                         {
                             RowNumber = rowNumber,
@@ -1058,8 +1275,19 @@ namespace Salzee.Controllers
             {
                 throw new Exception($"Error reading Excel file: {ex.Message}");
             }
-            
+
             return properties;
+        }
+
+        private static string NormalizeImportText(string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+                return string.Empty;
+
+            var trimmed = value.Trim();
+            return string.Equals(trimmed, "None", StringComparison.OrdinalIgnoreCase)
+                ? string.Empty
+                : trimmed;
         }
 
         private string? GetCellValue(IXLWorksheet worksheet, int row, int column)

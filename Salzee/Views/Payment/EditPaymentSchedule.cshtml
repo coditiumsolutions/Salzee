@@ -13,6 +13,9 @@
         ? returnUrl
         : Url.Action("PaymentSchedule", "Payment", new { planId = Model.PlanID });
     var backLabel = !string.IsNullOrWhiteSpace(returnUrl) ? "Back to Plan" : "Back to Schedule";
+    var planFrequency = (paymentPlan?.Frequency ?? string.Empty).Trim().Replace(" ", string.Empty).Replace("-", string.Empty);
+    var isOneTime = !Model.InstallmentNo.HasValue
+        || planFrequency.Equals("OneTime", StringComparison.OrdinalIgnoreCase);
 }
 
 <div class="pms-edit-payment-schedule">
@@ -95,11 +98,26 @@
                 <div class="pms-registration-4col-form pms-eps-4col">
                     <div class="row g-1 g-lg-2 pms-registration-4col-row align-items-center">
                         <div class="col-12 col-lg-2">
-                            <label asp-for="InstallmentNo" class="form-label pms-registration-4col-label mb-0">Installment Number</label>
+                            @if (isOneTime)
+                            {
+                                <span class="form-label pms-registration-4col-label mb-0">Frequency</span>
+                            }
+                            else
+                            {
+                                <label asp-for="InstallmentNo" class="form-label pms-registration-4col-label mb-0">Installment Number</label>
+                            }
                         </div>
                         <div class="col-12 col-lg-4">
-                            <input asp-for="InstallmentNo" type="number" class="form-control form-control-sm" required />
-                            <span asp-validation-for="InstallmentNo" class="text-danger"></span>
+                            @if (isOneTime)
+                            {
+                                <input type="hidden" name="InstallmentNo" value="" />
+                                <div class="pms-eps-field">One Time <span class="text-muted fw-normal small">(no installment number)</span></div>
+                            }
+                            else
+                            {
+                                <input asp-for="InstallmentNo" type="number" class="form-control form-control-sm" required />
+                                <span asp-validation-for="InstallmentNo" class="text-danger"></span>
+                            }
                         </div>
                         <div class="col-12 col-lg-2">
                             <label asp-for="DueDate" class="form-label pms-registration-4col-label mb-0">Due Date</label>

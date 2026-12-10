@@ -907,24 +907,36 @@ namespace Salzee.Controllers
 
         // POST: Get Available Properties for Customer (matching project and size)
         [HttpPost]
-        public async Task<IActionResult> GetAvailablePropertiesForCustomer(string customerID, string? projectID = null, string? registeredSize = null, int? dealerID = null, bool projectAndSizeOnly = false)
+        public async Task<IActionResult> GetAvailablePropertiesForCustomer(
+            string customerID,
+            string? projectID = null,
+            string? registeredSize = null,
+            string? subProject = null,
+            int? dealerID = null,
+            bool projectAndSizeOnly = false)
         {
             var denied = await EnsurePermissionAsync("Read");
             if (denied != null) return denied;
             try
             {
+                var customerIdTrimmed = (customerID ?? string.Empty).Trim();
                 var customer = await _context.Customers
                     .Include(c => c.Project)
+                    .Include(c => c.PaymentPlan)
                     .Include(c => c.Allotments)
-                    .FirstOrDefaultAsync(c => c.CustomerID == customerID);
+                    .FirstOrDefaultAsync(c =>
+                        c.CustomerID == customerID
+                        || c.CustomerID == customerIdTrimmed
+                        || c.CustomerID.Trim() == customerIdTrimmed);
 
                 if (customer == null)
                 {
                     return Json(new { success = false, message = "Customer not found" });
                 }
 
-                var projectIdToUse = !string.IsNullOrWhiteSpace(projectID) ? projectID : customer.ProjectID;
-                var registeredSizeToUse = !string.IsNullOrWhiteSpace(registeredSize) ? registeredSize : customer.RegisteredSize;
+                var projectIdToUse = FirstNonEmpty(projectID, customer.ProjectID, customer.PaymentPlan?.ProjectID);
+                var registeredSizeToUse = FirstNonEmpty(registeredSize, customer.RegisteredSize, customer.PaymentPlan?.RegisteredSize);
+                var subProjectToUse = FirstNonEmpty(subProject, customer.SubProject, customer.PaymentPlan?.SubProject);
                 var dealerIdToUse = projectAndSizeOnly ? null : (dealerID ?? customer.DealerID);
 
                 if (string.IsNullOrEmpty(projectIdToUse))
@@ -935,6 +947,11 @@ namespace Salzee.Controllers
                 if (string.IsNullOrEmpty(registeredSizeToUse))
                 {
                     return Json(new { success = false, message = "Customer does not have a registered size" });
+                }
+
+                if (string.IsNullOrEmpty(subProjectToUse))
+                {
+                    return Json(new { success = false, message = "Customer does not have a SubProject assigned" });
                 }
 
                 // Resolve project for display
@@ -951,25 +968,47 @@ namespace Salzee.Controllers
                         .Select(a => a.PropertyID)
                         .FirstOrDefault();
 
-                var propertyQuery = _context.Properties
-                    .Where(p => p.ProjectID == projectIdToUse && p.Size == registeredSizeToUse);
+                var sizeKey = NormalizeSizeKey(registeredSizeToUse);
+                var subProjectKey = subProjectToUse.Trim();
+
+                // Match Project + SubProject + Size (size compared numerically when possible).
+                var candidates = await _context.Properties
+                    .AsNoTracking()
+                    .Where(p => p.ProjectID == projectIdToUse)
+                    .ToListAsync();
+
+                candidates = candidates
+                    .Where(p =>
+                        string.Equals((p.SubProject ?? string.Empty).Trim(), subProjectKey, StringComparison.OrdinalIgnoreCase)
+                        && SizesMatch(p.Size, registeredSizeToUse, sizeKey))
+                    .ToList();
 
                 if (projectAndSizeOnly)
                 {
-                    propertyQuery = propertyQuery.Where(p =>
-                        (p.Status == "Available" || p.Status == "Vacant")
-                        && !_context.Allotments.Any(a =>
-                            a.PropertyID == p.PropertyID
-                            && (a.WorkFlowStatus == null || a.WorkFlowStatus.ToLower() != "declined")));
+                    var allottedPropertyIds = await _context.Allotments
+                        .AsNoTracking()
+                        .Where(a => a.WorkFlowStatus == null || a.WorkFlowStatus.ToLower() != "declined")
+                        .Select(a => a.PropertyID)
+                        .ToListAsync();
+                    var allottedSet = new HashSet<string>(allottedPropertyIds.Where(id => !string.IsNullOrWhiteSpace(id))!, StringComparer.OrdinalIgnoreCase);
+
+                    candidates = candidates
+                        .Where(p =>
+                            (string.Equals(p.Status, "Available", StringComparison.OrdinalIgnoreCase)
+                             || string.Equals(p.Status, "Vacant", StringComparison.OrdinalIgnoreCase))
+                            && !allottedSet.Contains(p.PropertyID))
+                        .ToList();
                 }
                 else
                 {
-                    propertyQuery = propertyQuery.Where(p =>
-                        p.Status == "Available"
-                        && (!dealerIdToUse.HasValue || p.DealerID == dealerIdToUse));
+                    candidates = candidates
+                        .Where(p =>
+                            string.Equals(p.Status, "Available", StringComparison.OrdinalIgnoreCase)
+                            && (!dealerIdToUse.HasValue || p.DealerID == dealerIdToUse))
+                        .ToList();
                 }
 
-                var availableProperties = await propertyQuery
+                var availableProperties = candidates
                     .OrderBy(p => p.PlotNo)
                     .Select(p => new
                     {
@@ -977,48 +1016,42 @@ namespace Salzee.Controllers
                         plotNo = p.PlotNo,
                         block = p.Block,
                         size = p.Size,
+                        subProject = p.SubProject,
                         propertyType = p.PropertyType,
                         street = p.Street,
                         plotType = p.PlotType,
+                        floor = p.Floor,
                         isCurrent = false
                     })
-                    .ToListAsync();
+                    .ToList();
 
                 if (!string.IsNullOrEmpty(currentPropertyId))
                 {
                     var currentProperty = await _context.Properties
-                        .Where(p => p.PropertyID == currentPropertyId)
-                        .Select(p => new
-                        {
-                            propertyID = p.PropertyID,
-                            plotNo = p.PlotNo,
-                            block = p.Block,
-                            propertySize = p.Size,
-                            propertyType = p.PropertyType,
-                            street = p.Street,
-                            plotType = p.PlotType,
-                            projectID = p.ProjectID,
-                            DealerID = p.DealerID
-                        })
-                        .FirstOrDefaultAsync();
+                        .AsNoTracking()
+                        .FirstOrDefaultAsync(p => p.PropertyID == currentPropertyId);
 
                     if (currentProperty != null)
                     {
-                        var matchesFilters = currentProperty.projectID == projectIdToUse &&
-                                             currentProperty.propertySize == registeredSizeToUse &&
-                                             (!dealerIdToUse.HasValue ? true : currentProperty.DealerID == dealerIdToUse);
+                        var matchesFilters =
+                            string.Equals(currentProperty.ProjectID, projectIdToUse, StringComparison.OrdinalIgnoreCase)
+                            && string.Equals((currentProperty.SubProject ?? string.Empty).Trim(), subProjectKey, StringComparison.OrdinalIgnoreCase)
+                            && SizesMatch(currentProperty.Size, registeredSizeToUse, sizeKey)
+                            && (!dealerIdToUse.HasValue || currentProperty.DealerID == dealerIdToUse);
 
-                        if (matchesFilters && !availableProperties.Any(p => p.propertyID == currentProperty.propertyID))
+                        if (matchesFilters && !availableProperties.Any(p => p.propertyID == currentProperty.PropertyID))
                         {
                             availableProperties.Insert(0, new
                             {
-                                propertyID = currentProperty.propertyID,
-                                plotNo = currentProperty.plotNo,
-                                block = currentProperty.block,
-                                size = currentProperty.propertySize,
-                                propertyType = currentProperty.propertyType,
-                                street = currentProperty.street,
-                                plotType = currentProperty.plotType,
+                                propertyID = currentProperty.PropertyID,
+                                plotNo = currentProperty.PlotNo,
+                                block = currentProperty.Block,
+                                size = currentProperty.Size,
+                                subProject = currentProperty.SubProject,
+                                propertyType = currentProperty.PropertyType,
+                                street = currentProperty.Street,
+                                plotType = currentProperty.PlotType,
+                                floor = currentProperty.Floor,
                                 isCurrent = true
                             });
                         }
@@ -1030,13 +1063,46 @@ namespace Salzee.Controllers
                     success = true,
                     properties = availableProperties,
                     projectName = projectEntity?.ProjectName ?? customer.Project?.ProjectName,
-                    registeredSize = registeredSizeToUse
+                    registeredSize = registeredSizeToUse,
+                    subProject = subProjectToUse
                 });
             }
             catch (Exception ex)
             {
                 return Json(new { success = false, message = ex.Message });
             }
+        }
+
+        private static string? FirstNonEmpty(params string?[] values)
+        {
+            foreach (var value in values)
+            {
+                if (!string.IsNullOrWhiteSpace(value))
+                    return value.Trim();
+            }
+            return null;
+        }
+
+        private static string NormalizeSizeKey(string? size)
+        {
+            if (string.IsNullOrWhiteSpace(size))
+                return string.Empty;
+            var trimmed = size.Trim();
+            if (decimal.TryParse(trimmed, NumberStyles.Any, CultureInfo.InvariantCulture, out var n)
+                || decimal.TryParse(trimmed, NumberStyles.Any, CultureInfo.CurrentCulture, out n))
+            {
+                return n.ToString("0.##", CultureInfo.InvariantCulture);
+            }
+            return trimmed;
+        }
+
+        private static bool SizesMatch(string? propertySize, string? customerSize, string? customerSizeKey = null)
+        {
+            var left = NormalizeSizeKey(propertySize);
+            var right = customerSizeKey ?? NormalizeSizeKey(customerSize);
+            if (string.IsNullOrEmpty(left) || string.IsNullOrEmpty(right))
+                return false;
+            return string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
         }
 
         [HttpGet]
@@ -1274,7 +1340,7 @@ namespace Salzee.Controllers
                 return NotFound();
             }
 
-            var customerIdTrimmed = id?.Trim();
+            var customerIdTrimmed = (id ?? string.Empty).Trim();
             var customer = await _context.Customers
                 .Include(c => c.Registration)
                 .Include(c => c.PaymentPlan)
@@ -1288,7 +1354,9 @@ namespace Salzee.Controllers
                     .ThenInclude(a => a.Property)
                 .Include(c => c.Transfers)
                 .Include(c => c.Dealer)
-                .FirstOrDefaultAsync(c => c.CustomerID == id);
+                .FirstOrDefaultAsync(c => c.CustomerID == id
+                    || c.CustomerID == customerIdTrimmed
+                    || c.CustomerID.Trim() == customerIdTrimmed);
 
             if (customer == null)
             {

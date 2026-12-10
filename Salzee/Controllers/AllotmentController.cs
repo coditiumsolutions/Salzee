@@ -244,9 +244,12 @@ namespace Salzee.Controllers
             var customer = await _context.Customers
                 .Include(c => c.PaymentPlan)
                 .ThenInclude(p => p.Project)
+                .Include(c => c.Project)
                 .Include(c => c.Registration)
                 .Include(c => c.Allotments)
-                .FirstOrDefaultAsync(c => c.CustomerID == customerID);
+                .FirstOrDefaultAsync(c => c.CustomerID == customerID
+                    || c.CustomerID == customerID.Trim()
+                    || c.CustomerID.Trim() == customerID.Trim());
 
             if (customer == null)
             {
@@ -296,8 +299,11 @@ namespace Salzee.Controllers
                     registeredSize = customer.RegisteredSize,
                     subProject = customer.SubProject,
                     planName = customer.PaymentPlan?.PlanName,
-                    projectID = customer.PaymentPlan?.ProjectID,
-                    projectName = customer.PaymentPlan?.Project?.ProjectName
+                    projectID = !string.IsNullOrWhiteSpace(customer.ProjectID)
+                        ? customer.ProjectID
+                        : customer.PaymentPlan?.ProjectID,
+                    projectName = customer.Project?.ProjectName
+                        ?? customer.PaymentPlan?.Project?.ProjectName
                 }
             });
         }
@@ -308,21 +314,44 @@ namespace Salzee.Controllers
         {
             var customer = await _context.Customers
                 .Include(c => c.PaymentPlan)
-                .FirstOrDefaultAsync(c => c.CustomerID == customerID);
+                    .ThenInclude(pp => pp!.Project)
+                .Include(c => c.Project)
+                .FirstOrDefaultAsync(c => c.CustomerID == customerID || c.CustomerID == customerID.Trim());
 
             if (customer == null || customer.PaymentPlan == null)
             {
                 return Json(new { success = false, message = "Customer or Payment Plan not found" });
             }
 
-            var projectID = customer.PaymentPlan.ProjectID;
+            var projectID = !string.IsNullOrWhiteSpace(customer.ProjectID)
+                ? customer.ProjectID
+                : customer.PaymentPlan.ProjectID;
             var registeredSize = customer.RegisteredSize;
+            var subProject = customer.SubProject;
 
-            // Get available properties matching customer's project and size
-            var properties = await _context.Properties
-                .Where(p => p.Status == "Available" 
-                    && p.ProjectID == projectID 
-                    && p.Size == registeredSize)
+            if (string.IsNullOrWhiteSpace(projectID))
+            {
+                return Json(new { success = false, message = "Customer does not have a Project assigned" });
+            }
+
+            if (string.IsNullOrWhiteSpace(subProject))
+            {
+                return Json(new { success = false, message = "Customer does not have a SubProject assigned" });
+            }
+
+            // Match Project + SubProject + Size
+            var candidates = await _context.Properties
+                .AsNoTracking()
+                .Where(p => p.Status == "Available" && p.ProjectID == projectID)
+                .ToListAsync();
+
+            var properties = candidates
+                .Where(p =>
+                    string.Equals((p.SubProject ?? string.Empty).Trim(), subProject.Trim(), StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(
+                        (p.Size ?? string.Empty).Trim().TrimEnd('0').TrimEnd('.'),
+                        (registeredSize ?? string.Empty).Trim().TrimEnd('0').TrimEnd('.'),
+                        StringComparison.OrdinalIgnoreCase))
                 .OrderBy(p => p.PlotNo)
                 .Select(p => new
                 {
@@ -330,16 +359,21 @@ namespace Salzee.Controllers
                     plotNo = p.PlotNo,
                     block = p.Block,
                     size = p.Size,
+                    subProject = p.SubProject,
                     propertyType = p.PropertyType,
-                    street = p.Street
+                    street = p.Street,
+                    floor = p.Floor
                 })
-                .ToListAsync();
+                .ToList();
 
             if (!properties.Any())
             {
+                var projectName = customer.Project?.ProjectName
+                    ?? customer.PaymentPlan.Project?.ProjectName
+                    ?? projectID;
                 return Json(new { 
                     success = false, 
-                    message = $"No available properties found matching Size: {registeredSize} in Project: {customer.PaymentPlan.Project?.ProjectName ?? projectID}" 
+                    message = $"No available properties found matching Project: {projectName}, SubProject: {subProject}, Size: {registeredSize}" 
                 });
             }
 

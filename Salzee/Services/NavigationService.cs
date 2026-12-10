@@ -96,6 +96,13 @@ public sealed class NavigationService : INavigationService
                     Action = "FloorPlan",
                     IconClass = "fas fa-layer-group me-2",
                     ActiveAction = "FloorPlan"
+                },
+                new NavigationMenuItemViewModel
+                {
+                    Label = "Excel Import",
+                    Controller = "Property",
+                    Action = "Import",
+                    IconClass = "fas fa-file-excel me-2"
                 }
             }
         },

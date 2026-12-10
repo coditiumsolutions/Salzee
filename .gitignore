@@ -392,3 +392,11 @@ Salzee/Scripts/**/appsettings.*.json
 **/secrets.json
 **/credentials.json
 
+# Local publish / deploy artifacts and scratch files
+live_salzee/
+live_salzee_*/
+live_salzee*.zip
+live_salzee*.rar
+cookie.txt
+login.html
+

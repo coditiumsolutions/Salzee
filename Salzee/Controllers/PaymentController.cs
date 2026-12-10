@@ -74,6 +74,7 @@ namespace Salzee.Controllers
                 .Include(pp => pp.Project)
                 .Include(pp => pp.Customers)
                 .Include(pp => pp.PaymentSchedules)
+                    .ThenInclude(ps => ps.Payments)
                 .ToListAsync();
             return View(paymentPlans);
         }
@@ -140,6 +141,12 @@ namespace Salzee.Controllers
                 .Select(c => new { customerId = c.CustomerID, fullName = c.FullName })
                 .ToList();
 
+            var scheduleCount = plan.PaymentSchedules?.Count ?? 0;
+            var hasChildPayments = paymentCount > 0 || scheduleCount > 0;
+            var blockMessage = hasChildPayments
+                ? $"Cannot delete Payment Plan \"{plan.PlanName}\". Please delete its child payments first, then delete the parent plan."
+                : null;
+
             return Json(new
             {
                 found = true,
@@ -147,14 +154,10 @@ namespace Salzee.Controllers
                 planName = plan.PlanName,
                 customerCount = plan.Customers?.Count ?? 0,
                 customers,
-                scheduleCount = plan.PaymentSchedules?.Count ?? 0,
+                scheduleCount,
                 paymentCount,
-                canDelete = paymentCount == 0
-                    && (plan.PaymentSchedules?.Count ?? 0) == 0
-                    && (plan.Customers?.Count ?? 0) == 0,
-                message = paymentCount > 0
-                    ? $"This plan cannot be deleted because {paymentCount} payment record(s) are linked to its installments. Remove or reassign those payments first."
-                    : null
+                canDelete = !hasChildPayments,
+                message = blockMessage
             });
         }
 
@@ -183,24 +186,17 @@ namespace Salzee.Controllers
                 return RedirectToAction(nameof(PaymentPlans));
             }
 
-            var scheduleCount = plan.PaymentSchedules?.Count ?? 0;
-            var customerCount = plan.Customers?.Count ?? 0;
-            if (scheduleCount > 0 || customerCount > 0)
-            {
-                TempData["Error"] =
-                    $"Cannot delete plan \"{plan.PlanName}\" because it has child records.";
-                return RedirectToAction(nameof(PaymentPlans));
-            }
-
             var scheduleIds = plan.PaymentSchedules?.Select(s => s.ScheduleID).Where(id => !string.IsNullOrEmpty(id)).ToList() ?? new List<string>();
+            var scheduleCount = plan.PaymentSchedules?.Count ?? 0;
             var paymentCount = scheduleIds.Count == 0
                 ? 0
                 : await _context.Payments.AsNoTracking().CountAsync(p => p.ScheduleID != null && scheduleIds.Contains(p.ScheduleID));
 
-            if (paymentCount > 0)
+            // Do not allow deleting a parent plan while child payments/schedules still exist.
+            if (paymentCount > 0 || scheduleCount > 0)
             {
                 TempData["Error"] =
-                    $"Cannot delete plan \"{plan.PlanName}\": {paymentCount} payment record(s) are linked to its installments. Remove or reassign those payments first.";
+                    $"Cannot delete Payment Plan \"{plan.PlanName}\". Please delete its child payments first, then delete the parent plan.";
                 return RedirectToAction(nameof(PaymentPlans));
             }
 
@@ -267,10 +263,13 @@ namespace Salzee.Controllers
                 await tx.CommitAsync();
 
                 var custN = plan.Customers?.Count ?? 0;
+                var schedN = plan.PaymentSchedules?.Count ?? 0;
                 TempData["Success"] =
                     custN > 0
-                        ? $"Payment plan \"{plan.PlanName}\" and all {plan.PaymentSchedules?.Count ?? 0} installment row(s) were deleted. {custN} customer(s) no longer have this plan assigned (Plan ID cleared)."
-                        : $"Payment plan \"{plan.PlanName}\" and all {plan.PaymentSchedules?.Count ?? 0} installment row(s) were deleted.";
+                        ? $"Payment plan \"{plan.PlanName}\" deleted ({schedN} installment row(s) removed). {custN} customer(s) no longer have this plan assigned."
+                        : schedN > 0
+                            ? $"Payment plan \"{plan.PlanName}\" and {schedN} installment row(s) were deleted."
+                            : $"Payment plan \"{plan.PlanName}\" was deleted.";
             }
             catch (Exception ex)
             {
@@ -1518,6 +1517,7 @@ namespace Salzee.Controllers
             if (denied != null) return denied;
             ViewBag.Projects = await _context.Projects.ToListAsync();
             ViewBag.UsdToPkrRate = await GetUsdToPkrRateAsync();
+            await LoadPaymentFrequenciesAsync();
             return View();
         }
 
@@ -1528,6 +1528,7 @@ namespace Salzee.Controllers
             if (denied != null) return denied;
 
             await LoadPaymentFrequenciesAsync();
+            await LoadPaymentHeadsAsync();
 
             if (string.IsNullOrWhiteSpace(planId))
             {
@@ -1555,8 +1556,8 @@ namespace Salzee.Controllers
                 Size = plan.RegisteredSize,
                 TotalAmount = plan.TotalAmount,
                 Frequency = plan.Frequency,
-                StartRange = schedules.Count > 0 ? schedules.Min(s => s.InstallmentNo) : null,
-                EndRange = schedules.Count > 0 ? schedules.Max(s => s.InstallmentNo) : null,
+                StartRange = schedules.Where(s => s.InstallmentNo.HasValue).Select(s => s.InstallmentNo).DefaultIfEmpty().Min(),
+                EndRange = schedules.Where(s => s.InstallmentNo.HasValue).Select(s => s.InstallmentNo).DefaultIfEmpty().Max(),
                 FirstDueDate = schedules.FirstOrDefault()?.DueDate.Date ?? DateTime.Today,
                 DueDate = schedules.FirstOrDefault()?.DueDate.Date ?? DateTime.Today,
                 Schedules = schedules
@@ -1571,6 +1572,7 @@ namespace Salzee.Controllers
             if (denied != null) return denied;
 
             await LoadPaymentFrequenciesAsync();
+            await LoadPaymentHeadsAsync();
 
             // Step 1: Plan Detail → dbo.PaymentPlan only.
             foreach (var key in new[]
@@ -1633,6 +1635,7 @@ namespace Salzee.Controllers
             if (denied != null) return denied;
 
             await LoadPaymentFrequenciesAsync();
+            await LoadPaymentHeadsAsync(model.PaymentTitle);
 
             if (string.IsNullOrWhiteSpace(model.PlanID))
             {
@@ -1711,15 +1714,63 @@ namespace Salzee.Controllers
                 }
 
                 var monthsPer = MonthsPerPaymentFrequency(model.Frequency);
+                var baseDueDate = model.DueDate!.Value.Date;
+                var paymentDescription = model.PaymentTitle!.Trim();
+                var dueAmount = model.Amount!.Value;
+                var surchargeApplied = model.SurchargePolicyStatus;
+                var surchargeRate = surchargeApplied ? model.SurchargeRate : 0m;
 
+                var plan = await _context.PaymentPlans.FirstOrDefaultAsync(p => p.PlanID == model.PlanID);
+                if (plan == null)
+                {
+                    TempData["Error"] = "Payment plan was not found. Save Plan Detail again.";
+                    return RedirectToAction(nameof(AddPlan));
+                }
+
+                plan.Frequency = model.Frequency!.Trim();
+
+                // One Time: single schedule row with no InstallmentNo.
                 if (isOneTime)
                 {
-                    var nextInstallment = (await _context.PaymentSchedules
-                        .Where(s => s.PlanID == model.PlanID && s.InstallmentNo.HasValue)
-                        .MaxAsync(s => (int?)s.InstallmentNo) ?? 0) + 1;
-                    model.StartRange = nextInstallment;
-                    model.EndRange = nextInstallment;
-                    model.FirstDueDate = model.DueDate;
+                    var oneTimeDuplicate = await _context.PaymentSchedules
+                        .AsNoTracking()
+                        .Where(s => s.PlanID == model.PlanID && !s.InstallmentNo.HasValue)
+                        .Select(s => s.PaymentDescription)
+                        .ToListAsync();
+
+                    if (oneTimeDuplicate.Any(d => string.Equals(
+                            (d ?? string.Empty).Trim(),
+                            paymentDescription,
+                            StringComparison.OrdinalIgnoreCase)))
+                    {
+                        ModelState.AddModelError(string.Empty,
+                            $"One-time payment \"{paymentDescription}\" already exists for this plan.");
+                        await PopulateAddPlanParentAndSchedulesAsync(model);
+                        return View(nameof(AddPlan), model);
+                    }
+
+                    _context.PaymentSchedules.Add(new PaymentSchedule
+                    {
+                        ScheduleID = GenerateID(),
+                        PlanID = model.PlanID,
+                        PaymentDescription = paymentDescription,
+                        InstallmentNo = null,
+                        DueDate = baseDueDate,
+                        Amount = dueAmount,
+                        SurchargeApplied = surchargeApplied,
+                        SurchargeRate = surchargeRate
+                    });
+
+                    await _context.SaveChangesAsync();
+
+                    var oneTimeUserId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+                    if (!string.IsNullOrEmpty(oneTimeUserId))
+                    {
+                        await LogActivityAsync(oneTimeUserId, "Add Plan Schedule One Time", "PaymentPlan", model.PlanID);
+                    }
+
+                    TempData["Success"] = $"Created one-time payment \"{paymentDescription}\" in PaymentSchedule (no installment number).";
+                    return RedirectToAction(nameof(AddPlan), new { planId = model.PlanID });
                 }
 
                 var startRange = model.StartRange!.Value;
@@ -1731,13 +1782,6 @@ namespace Salzee.Controllers
                     await PopulateAddPlanParentAndSchedulesAsync(model);
                     return View(nameof(AddPlan), model);
                 }
-
-                // Base date for Start Range installment; each next installment adds Frequency months.
-                var baseDueDate = model.DueDate!.Value.Date;
-                var paymentDescription = model.PaymentTitle!.Trim();
-                var dueAmount = model.Amount!.Value;
-                var surchargeApplied = model.SurchargePolicyStatus;
-                var surchargeRate = surchargeApplied ? model.SurchargeRate : 0m;
 
                 // Duplicate = same PlanID + PaymentDescription (title) + InstallmentNo only.
                 var candidates = await _context.PaymentSchedules
@@ -1768,14 +1812,6 @@ namespace Salzee.Controllers
                     return View(nameof(AddPlan), model);
                 }
 
-                var plan = await _context.PaymentPlans.FirstOrDefaultAsync(p => p.PlanID == model.PlanID);
-                if (plan == null)
-                {
-                    TempData["Error"] = "Payment plan was not found. Save Plan Detail again.";
-                    return RedirectToAction(nameof(AddPlan));
-                }
-
-                plan.Frequency = model.Frequency!.Trim();
                 if (monthsPer > 0)
                 {
                     var maxInstallment = Math.Max(endRange,
@@ -1818,9 +1854,7 @@ namespace Salzee.Controllers
                     await LogActivityAsync(userId, $"Add Plan Schedule {startRange}-{endRange}", "PaymentPlan", model.PlanID);
                 }
 
-                TempData["Success"] = isOneTime
-                    ? $"Created one-time payment \"{paymentDescription}\" in PaymentSchedule."
-                    : $"Created installments {startRange} to {endRange} ({totalInstallments} row(s)) in PaymentSchedule.";
+                TempData["Success"] = $"Created installments {startRange} to {endRange} ({totalInstallments} row(s)) in PaymentSchedule.";
                 return RedirectToAction(nameof(AddPlan), new { planId = model.PlanID });
             }
             catch (Exception ex)
@@ -1844,6 +1878,11 @@ namespace Salzee.Controllers
                 .Where(value => !string.IsNullOrWhiteSpace(value))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
+        }
+
+        private async Task LoadPaymentHeadsAsync(string? currentValue = null)
+        {
+            ViewBag.PaymentHeads = await GetPaymentHeadOptionsAsync(currentValue);
         }
 
         private static bool IsOneTimePaymentFrequency(string? frequency)
@@ -2581,6 +2620,19 @@ namespace Salzee.Controllers
             var oldScheduleAmountUsd = existingSchedule.AmountUSD;
             var oldPlanTotal = plan.TotalAmount;
             var oldPlanTotalUsd = plan.TotalAmountUSD;
+            var isOneTimeSchedule = !existingSchedule.InstallmentNo.HasValue
+                || IsOneTimePaymentFrequency(plan.Frequency);
+
+            // One Time schedules never carry an installment number.
+            if (isOneTimeSchedule)
+            {
+                schedule.InstallmentNo = null;
+            }
+            else if (!schedule.InstallmentNo.HasValue)
+            {
+                TempData["Error"] = "Installment Number is required for recurring payment schedules.";
+                return RedirectAfterScheduleEdit(safeReturnUrl, schedule.PlanID);
+            }
 
             await using var tx = await _context.Database.BeginTransactionAsync();
             try
